@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>channel-organ · 多模型讨论室 · MemoryCore</title>
+  <style>
+    /* 与 MemoryCore Studio (3737) 100% 同源三套主题（自动共享 localStorage.memorycore_theme） */
+    :root, [data-theme="amber"] {
+      --bg: #100f0d; --bg-glow-1: rgba(245, 158, 11, 0.10); --bg-glow-2: rgba(217, 119, 6, 0.08);
+      --rail: rgba(16, 14, 12, 0.96); --list-bg: rgba(18, 16, 14, 0.94); --topbar-bg: rgba(18, 16, 14, 0.84);
+      --chat-bg: #100f0d; --surface: #181613; --surface-2: #221f1a; --card-bg: linear-gradient(180deg, rgba(31, 28, 24, 0.90), rgba(22, 20, 17, 0.96));
+      --input-bg: rgba(12, 11, 9, 0.86); --border: rgba(255, 238, 210, 0.085); --border-hi: rgba(255, 238, 210, 0.18);
+      --text: #f7f3eb; --muted: #988e7e; --accent: #f59e0b; --accent-soft: rgba(245, 158, 11, 0.15); --accent-border: rgba(245, 158, 11, 0.45);
+      --btn-pri-bg: linear-gradient(135deg, #d97706 0%, #ea580c 100%); --btn-pri-hover: linear-gradient(135deg, #f59e0b 0%, #f97316 100%);
+      --btn-pri-text: #ffffff; --btn-pri-shadow: rgba(217, 119, 6, 0.30);
+      --qq-blue: #f59e0b; --qq-blue-hover: #f97316;
+      --ok: #10b981; --ok-soft: rgba(16, 185, 129, 0.15); --warn: #fbbf24; --bad: #f43f5e;
+      --toast-bg: rgba(26, 23, 19, 0.96);
+    }
+    [data-theme="paper"] {
+      --bg: #f4efe6; --bg-glow-1: rgba(15, 118, 110, 0.07); --bg-glow-2: rgba(194, 89, 26, 0.07);
+      --rail: #efe9dd; --list-bg: rgba(250, 247, 240, 0.96); --topbar-bg: rgba(250, 247, 240, 0.90);
+      --chat-bg: #f4efe6; --surface: #fffdf9; --surface-2: #f2ece1; --card-bg: linear-gradient(180deg, #fffdf9, #fbf8f1);
+      --input-bg: #ffffff; --border: rgba(58, 46, 32, 0.10); --border-hi: rgba(58, 46, 32, 0.22);
+      --text: #221f1a; --muted: #7a7062; --accent: #0f766e; --accent-soft: rgba(15, 118, 110, 0.11); --accent-border: rgba(15, 118, 110, 0.42);
+      --btn-pri-bg: linear-gradient(135deg, #0f766e 0%, #0d9488 100%); --btn-pri-hover: linear-gradient(135deg, #115e59 0%, #0f766e 100%);
+      --btn-pri-text: #ffffff; --btn-pri-shadow: rgba(15, 118, 110, 0.22);
+      --qq-blue: #0f766e; --qq-blue-hover: #0d9488;
+      --ok: #059669; --ok-soft: rgba(5, 150, 105, 0.12); --warn: #b45309; --bad: #e11d48;
+      --toast-bg: #221f1a;
+    }
+    [data-theme="pine"] {
+      --bg: #09110f; --bg-glow-1: rgba(45, 212, 191, 0.10); --bg-glow-2: rgba(251, 191, 36, 0.07);
+      --rail: rgba(9, 17, 15, 0.96); --list-bg: rgba(11, 20, 17, 0.94); --topbar-bg: rgba(11, 20, 17, 0.84);
+      --chat-bg: #09110f; --surface: #111d19; --surface-2: #182823; --card-bg: linear-gradient(180deg, rgba(22, 36, 31, 0.90), rgba(14, 24, 21, 0.96));
+      --input-bg: rgba(8, 15, 13, 0.88); --border: rgba(180, 240, 224, 0.085); --border-hi: rgba(180, 240, 224, 0.20);
+      --text: #ecfdf5; --muted: #769c90; --accent: #2dd4bf; --accent-soft: rgba(45, 212, 191, 0.14); --accent-border: rgba(45, 212, 191, 0.45);
+      --btn-pri-bg: linear-gradient(135deg, #0d9488 0%, #059669 100%); --btn-pri-hover: linear-gradient(135deg, #14b8a6 0%, #10b981 100%);
+      --btn-pri-text: #ffffff; --btn-pri-shadow: rgba(13, 148, 136, 0.30);
+      --qq-blue: #2dd4bf; --qq-blue-hover: #14b8a6;
+      --ok: #34d399; --ok-soft: rgba(52, 211, 153, 0.14); --warn: #fbbf24; --bad: #fb7185;
+      --toast-bg: rgba(13, 25, 21, 0.96);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; height: 100vh; overflow: hidden; display: flex;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(880px 460px at 18% -10%, var(--bg-glow-1), transparent 65%),
+                  radial-gradient(720px 460px at 92% 110%, var(--bg-glow-2), transparent 60%), var(--bg);
+      color: var(--text); font-size: 13.5px; line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 1. 最左侧窄图标导航轨（同源 MemoryCore 品牌色） */
+    .rail {
+      width: 64px; flex-shrink: 0; background: var(--rail);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 10px;
+    }
+    .brand-avatar {
+      width: 38px; height: 38px; border-radius: 12px;
+      background: var(--btn-pri-bg); color: var(--btn-pri-text);
+      display: grid; place-items: center; font-size: 18px; margin-bottom: 6px;
+      box-shadow: 0 6px 16px var(--btn-pri-shadow);
+    }
+    .rail-btn {
+      width: 44px; height: 44px; border-radius: 12px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-decoration: none; font-size: 17px; position: relative; transition: .15s;
+    }
+    .rail-btn span.lbl { font-size: 9px; margin-top: 2px; }
+    .rail-btn:hover { background: var(--surface-2); color: var(--text); }
+    .rail-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    .rail-sep { width: 28px; height: 1px; background: var(--border); margin: 4px 0; }
+    .rail-spacer { flex: 1; }
+
+    /* 2. 中间 QQ 风格会话列表栏 */
+    .chat-list-col {
+      width: 276px; flex-shrink: 0; background: var(--list-bg);
+      border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0;
+    }
+    .list-top {
+      padding: 12px; display: flex; align-items: center; gap: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .search-input {
+      flex: 1; background: var(--input-bg); border: 1px solid var(--border);
+      border-radius: 999px; padding: 7px 12px; color: var(--text); font-size: 12px;
+    }
+    .search-input:focus { outline: none; border-color: var(--accent); }
+    .add-btn {
+      width: 34px; height: 34px; border-radius: 50%; border: none; flex-shrink: 0;
+      background: var(--btn-pri-bg); color: var(--btn-pri-text); font-size: 19px; font-weight: 700;
+      cursor: pointer; display: grid; place-items: center; transition: .15s;
+      box-shadow: 0 4px 12px var(--btn-pri-shadow);
+    }
+    .add-btn:hover { background: var(--btn-pri-hover); transform: scale(1.04); }
+    .room-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .room-row {
+      display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+      border-radius: 12px; cursor: pointer; position: relative; transition: .12s; border: 1px solid transparent;
+    }
+    .room-row:hover { background: var(--surface-2); }
+    .room-row.active { background: var(--accent-soft); border-color: var(--accent-border); }
+    .room-ico {
+      width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+      background: var(--surface-2); border: 1px solid var(--border-hi);
+      display: grid; place-items: center; font-size: 17px; position: relative;
+    }
+    .status-dot {
+      position: absolute; right: 1px; bottom: 1px; width: 10px; height: 10px;
+      border-radius: 50%; border: 2px solid var(--list-bg); background: var(--muted);
+    }
+    .status-dot.running { background: var(--ok); }
+    .status-dot.paused { background: var(--warn); }
+    .status-dot.error { background: var(--bad); }
+    .room-meta { flex: 1; min-width: 0; }
+    .room-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+    .room-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .room-del {
+      opacity: 0; border: none; background: transparent; color: var(--muted);
+      cursor: pointer; font-size: 14px; padding: 2px 5px; border-radius: 6px;
+    }
+    .room-row:hover .room-del { opacity: 1; }
+    .room-del:hover { color: var(--bad); background: rgba(244, 63, 94, .12); }
+
+    /* 3. 右侧主聊天窗口（顶栏与 3737 Studio 位置对齐：右侧放主题切换 + 操作按钮） */
+    .main-chat { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+    .chat-head {
+      height: 58px; padding: 0 18px; background: var(--topbar-bg); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+    }
+    .chat-head-title { font-size: 15px; font-weight: 700; }
+    .chat-head-sub { font-size: 11px; color: var(--muted); }
+    .spacer { flex: 1; }
+    .theme-switch {
+      display: inline-flex; align-items: center; gap: 3px; padding: 3px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+    }
+    .theme-chip {
+      border: none; background: transparent; color: var(--muted); border-radius: 999px;
+      padding: 3px 9px; font-size: 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .theme-chip.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+    .theme-swatch { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .pill { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .pill-warn { background: var(--accent-soft); color: var(--warn); }
+    .pill-bad { background: rgba(244, 63, 94, .16); color: var(--bad); }
+    .pill-info { background: var(--accent-soft); color: var(--accent); }
+    .icon-action {
+      border: 1px solid var(--border-hi); background: var(--surface-2); color: var(--text);
+      border-radius: 10px; padding: 5px 10px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    .icon-action:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* 聊天气泡流 */
+    .feed {
+      flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px;
+    }
+    .empty-state {
+      margin: auto; text-align: center; max-width: 460px; padding: 28px;
+      background: var(--card-bg); border: 1px solid var(--border-hi); border-radius: 18px;
+    }
+    .msg-row { display: flex; align-items: flex-start; gap: 10px; max-width: 82%; }
+    .msg-row.human { align-self: flex-end; flex-direction: row-reverse; }
+    .msg-row.consensus { align-self: center; max-width: 90%; width: 680px; }
+    .msg-av {
+      width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
+      display: grid; place-items: center; font-size: 17px;
+      background: var(--surface-2); border: 2px solid var(--border-hi);
+    }
+    .msg-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .msg-row.human .msg-col { align-items: flex-end; }
+    .msg-name-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+    .bubble {
+      background: var(--card-bg); border: 1px solid var(--border-hi);
+      border-radius: 4px 16px 16px 16px; padding: 10px 14px;
+      white-space: pre-wrap; word-break: break-word; font-size: 13.5px; line-height: 1.6;
+      box-shadow: 0 3px 12px rgba(0, 0, 0, .14);
+    }
+    .msg-row.human .bubble {
+      background: var(--btn-pri-bg); border-color: transparent;
+      color: var(--btn-pri-text); border-radius: 16px 4px 16px 16px;
+      box-shadow: 0 4px 14px var(--btn-pri-shadow);
+    }
+    .consensus-card {
+      width: 100%; background: var(--ok-soft); border: 1px solid var(--ok);
+      border-radius: 14px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .msg-tools { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+    .pin-btn {
+      border: 1px solid var(--border-hi); background: transparent; color: var(--muted);
+      border-radius: 999px; padding: 1px 8px; font-size: 11px; cursor: pointer;
+    }
+    .pin-btn:hover { color: var(--accent); border-color: var(--accent); }
+    details.thought {
+      background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px;
+      font-size: 11px; color: var(--muted); margin-bottom: 6px;
+    }
+    details.thought pre { margin: 6px 0 0; white-space: pre-wrap; font-family: inherit; }
+
+    /* 底部输入区 */
+    .composer {
+      background: var(--list-bg); border-top: 1px solid var(--border);
+      padding: 8px 16px 12px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+    }
+    .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .tb-btn {
+      border: 1px solid var(--border-hi); background: var(--surface-2); color: var(--text);
+      border-radius: 9px; padding: 5px 10px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    .tb-btn:hover { border-color: var(--accent); }
+    .tb-btn.primary { background: var(--btn-pri-bg); border-color: transparent; color: var(--btn-pri-text); }
+    .tb-btn.ok { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+    .tb-btn.danger { background: rgba(244, 63, 94, .12); border-color: rgba(244, 63, 94, .4); color: var(--bad); }
+    .at-chip {
+      border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent);
+      border-radius: 999px; padding: 2px 8px; font-size: 11px; cursor: pointer;
+    }
+    .input-wrap {
+      display: flex; align-items: flex-end; gap: 10px;
+      background: var(--input-bg); border: 1px solid var(--border-hi); border-radius: 12px; padding: 8px 10px;
+    }
+    .input-wrap:focus-within { border-color: var(--accent); }
+    .input-wrap textarea {
+      flex: 1; background: transparent; border: none; color: var(--text); resize: none;
+      min-height: 38px; max-height: 110px; font-size: 13px; font-family: inherit; outline: none;
+    }
+    .send-btn {
+      border: none; background: var(--btn-pri-bg); color: var(--btn-pri-text); border-radius: 10px;
+      padding: 7px 16px; font-size: 12px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 4px 12px var(--btn-pri-shadow);
+    }
+    .send-btn:hover { background: var(--btn-pri-hover); }
+    .typing {
+      display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--accent);
+      background: var(--accent-soft); padding: 6px 12px; border-radius: 8px;
+    }
+    .typing.show { display: flex; }
+
+    /* 二级滑出抽屉 & 居中弹窗 */
+    .overlay {
+      position: fixed; inset: 0; z-index: 40; display: none;
+      background: rgba(8, 7, 6, .58); backdrop-filter: blur(4px);
+    }
+    .overlay.show { display: flex; }
+    .overlay.center { align-items: center; justify-content: center; }
+    .overlay.right { justify-content: flex-end; }
+    .drawer {
+      width: min(520px, 94vw); height: 100%; background: var(--list-bg);
+      border-left: 1px solid var(--border-hi); display: flex; flex-direction: column;
+      box-shadow: -12px 0 36px rgba(0, 0, 0, .4);
+    }
+    .modal {
+      width: min(760px, 94vw); max-height: 88vh; background: var(--list-bg);
+      border: 1px solid var(--border-hi); border-radius: 16px; display: flex; flex-direction: column;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, .55); overflow: hidden;
+    }
+    .panel-head {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+    }
+    .panel-body {
+      flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .panel-foot {
+      padding: 12px 18px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-shrink: 0;
+    }
+
+    .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 10px; }
+    .tpl-card {
+      background: var(--card-bg); border: 1.5px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: .15s;
+    }
+    .tpl-card:hover { border-color: var(--accent); }
+    .tpl-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .field-input, .field-select, .field-textarea {
+      width: 100%; background: var(--input-bg); color: var(--text);
+      border: 1px solid var(--border-hi); border-radius: 8px; padding: 7px 10px; font-size: 12px; font-family: inherit;
+    }
+    .field-input:disabled, .field-select:disabled, .field-textarea:disabled {
+      opacity: .72; cursor: not-allowed;
+    }
+    .seat-editor {
+      background: var(--card-bg); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+      border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .lock-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      border-radius: 9px; padding: 7px 10px; font-size: 12px;
+    }
+    .lock-bar.unlocked {
+      background: var(--ok-soft); border-color: var(--ok);
+    }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 80;
+      background: var(--toast-bg); border: 1px solid var(--accent-border); color: var(--text);
+      padding: 9px 16px; border-radius: 10px; font-size: 12px; display: none;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, .4);
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <datalist id="modelDatalist"></datalist>
+
+  <!-- 1. 最左侧窄图标导航轨（清晰一级/二级功能分级） -->
+  <nav class="rail" aria-label="主导航">
+    <div class="brand-avatar" title="MemoryCore 多模型讨论室">💬</div>
+    <a class="rail-btn active" href="./room" title="多模型讨论室"><span>💬</span><span class="lbl">讨论室</span></a>
+    <a class="rail-btn" href="./" title="Bot 通道中心（QQ / 微信）"><span>🤖</span><span class="lbl">Bot通道</span></a>
+    <a class="rail-btn" href="/" title="返回 MemoryCore Studio"><span>🧠</span><span class="lbl">记忆核</span></a>
+    <div class="rail-sep"></div>
+    <button id="railTplBtn" class="rail-btn" type="button" title="二级菜单：讨论模式与提示词模板库"><span>🎨</span><span class="lbl">模式库</span></button>
+    <button id="railSeatBtn" class="rail-btn" type="button" title="二级菜单：当前讨论室席位与规则"><span>👥</span><span class="lbl">席位</span></button>
+    <div class="rail-spacer"></div>
+  </nav>
+
+  <!-- 2. 中间 QQ 风格会话列表栏（仅保留搜索 + 新建按钮 + 清爽列表） -->
+  <aside class="chat-list-col">
+    <div class="list-top">
+      <input id="roomSearch" class="search-input" type="text" placeholder="搜索讨论室…" />
+      <button id="openNewModalBtn" class="add-btn" type="button" title="新建多模型讨论室">＋</button>
+    </div>
+    <div id="roomList" class="room-list"></div>
+  </aside>
+
+  <!-- 3. 右侧 QQ 风格群聊主窗口 -->
+  <main class="main-chat">
+    <header class="chat-head">
+      <div>
+        <div id="stageTitle" class="chat-head-title">多模型讨论室</div>
+        <div id="stageSub" class="chat-head-sub">选择左侧会话，或点「＋」发起一场新的异构模型交流</div>
+      </div>
+      <span class="spacer"></span>
+      <span id="roomStatusPill" class="pill pill-warn">待选择</span>
+      <span id="turnPill" class="pill pill-info">0 / 0 轮</span>
+      <span id="usagePill" class="pill pill-info">0 tok</span>
+      <div class="theme-switch" title="与 MemoryCore Studio (3737) 同步主题配色">
+        <button class="theme-chip" data-theme-pick="amber" type="button"><span class="theme-swatch" style="background:#f59e0b;"></span>曜石琥珀</button>
+        <button class="theme-chip" data-theme-pick="paper" type="button"><span class="theme-swatch" style="background:#0f766e;"></span>暖纸墨韵</button>
+        <button class="theme-chip" data-theme-pick="pine" type="button"><span class="theme-swatch" style="background:#2dd4bf;"></span>苔原松翠</button>
+      </div>
+      <button id="headSeatBtn" class="icon-action" type="button">👥 席位</button>
+      <button id="headTplBtn" class="icon-action" type="button">🎨 模式库</button>
+      <button id="exportBtn" class="icon-action" type="button">📤 导出</button>
+    </header>
+
+    <div id="feed" class="feed">
+      <div class="empty-state">
+        <div style="font-size:38px;margin-bottom:8px;">💬</div>
+        <div style="font-size:16px;font-weight:700;margin-bottom:6px;">欢迎来到多模型自主讨论室</div>
+        <div style="color:var(--muted);font-size:12.5px;margin-bottom:12px;">
+          让多个不同 <code>ModelHub</code> 模型与 <code>MemoryCore</code> 角色像 QQ 群友一样同窗交锋。
+        </div>
+        <div style="text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--muted);margin-bottom:16px;display:flex;flex-direction:column;gap:4px;">
+          <div>① 点击左侧搜索框旁的蓝色 <strong style="color:var(--text);">＋</strong> 发起新讨论，选模式即可预览提示词；</div>
+          <div>② 左侧导航轨 <strong style="color:var(--text);">🎨 模式库</strong> 可新增自定义讨论模式（默认锁定防误触，点解锁即可改）；</div>
+          <div>③ 讨论中随时可暂停、直接打字插话或点 <strong style="color:var(--text);">@席位</strong> 点名回应。</div>
+        </div>
+        <button id="emptyNewBtn" class="send-btn" type="button">＋ 发起新讨论室</button>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div id="typingBar" class="typing">⏳ <span id="typingText">正在组织发言…</span></div>
+      <div class="toolbar">
+        <button id="startBtn" class="tb-btn ok" type="button" title="开始自主多轮讨论；已满轮次时自动顺延 3 轮">▶ 开始 / 继续</button>
+        <button id="pauseBtn" class="tb-btn" type="button" title="当前发言结束后暂停，随时可点继续">⏸ 暂停</button>
+        <button id="stopBtn" class="tb-btn danger" type="button" title="立即中止正在生成的发言与讨论">⏹ 停止</button>
+        <div id="atChips" style="display:flex;gap:4px;flex-wrap:wrap;margin-left:4px;"></div>
+        <span class="spacer"></span>
+        <button id="consensusBtn" class="tb-btn" type="button" title="汇总双方核心共识与分歧（仅展示在聊天窗口，不写库）">✨ 总结共识</button>
+        <button id="consensusMemBtn" class="tb-btn primary" type="button" title="提炼最终共识并安全写入 MemoryCore（含隔离席位时自动禁晋升全局）">🧠 共识入库</button>
+      </div>
+      <div class="input-wrap">
+        <textarea id="interjectInput" placeholder="像在 QQ 群里一样随时插话（点上方 @席位 可定向点名，Enter 发送，Shift+Enter 换行）"></textarea>
+        <button id="interjectBtn" class="send-btn" type="button">发送</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span>💡 辩论中间过程不会自动污染长期记忆；单条好观点可点「📌 记住这条」，结束后点「🧠 共识入库」沉淀结论。</span>
+        <span>QQ/微信远程触发：发送 <code>/room 议题</code></span>
+      </div>
+    </div>
+  </main>
+
+  <!-- 弹窗：新建讨论室（居中精装版 + 模式提示词默认锁定查看 / 解锁编辑） -->
+  <div id="newRoomOverlay" class="overlay center">
+    <div class="modal">
+      <div class="panel-head">
+        <strong style="font-size:15px;">✨ 新建多模型讨论室</strong>
+        <span class="spacer"></span>
+        <button id="closeNewModalBtn" class="tb-btn" type="button">关闭</button>
+      </div>
+      <div class="panel-body">
+        <div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:5px;">讨论议题</div>
+          <textarea id="newTopic" class="field-textarea" style="min-height:66px;" placeholder="输入你想让不同模型围绕讨论的问题或方案…"></textarea>
+        </div>
+
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <span style="font-size:12px;color:var(--muted);">选择讨论模式（支持内置 3 种 + 自定义模式）</span>
+            <button id="newModalGoTplBtn" class="tb-btn" type="button" style="font-size:11px;padding:3px 8px;">＋ 新增自定义模式</button>
+          </div>
+          <div id="newTplGrid" class="tpl-grid"></div>
+        </div>
+
+        <div class="toolbar">
+          <label style="font-size:12px;color:var(--muted);">仲裁方式：
+            <select id="newMode" class="field-select" style="width:auto;display:inline-block;margin-left:4px;">
+              <option value="round-robin">有序轮流</option>
+              <option value="free-debate">交锋反驳优先</option>
+              <option value="moderator">点名仲裁</option>
+            </select>
+          </label>
+          <label style="font-size:12px;color:var(--muted);margin-left:8px;">最大自动轮次：
+            <input id="newMaxTurns" class="field-input" type="number" min="2" max="20" value="6" style="width:68px;display:inline-block;margin-left:4px;" />
+          </label>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:-6px;">
+          说明：<strong>有序轮流</strong>按席位顺序发言；<strong>交锋反驳优先</strong>自动挑不同立场接话；<strong>点名仲裁</strong>优先让被提到的席位回应。模型输出 <code>[CONSENSUS]</code> 会提前结束省 Token。
+        </div>
+
+        <div id="newLockBar" class="lock-bar">
+          <span id="newLockText">🔒 当前模式提示词已锁定（只读预览，防误触修改）</span>
+          <div style="display:flex;gap:6px;">
+            <button id="toggleNewLockBtn" class="tb-btn" type="button">🔓 解锁编辑</button>
+            <button id="saveNewTplBackBtn" class="tb-btn" type="button" style="display:none;">💾 保存修改到该模式</button>
+          </div>
+        </div>
+
+        <div id="newSeatsPreview" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+      <div class="panel-foot">
+        <button id="cancelNewBtn" class="tb-btn" type="button">取消</button>
+        <button id="confirmCreateBtn" class="send-btn" type="button">🚀 创建并开始讨论</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 二级抽屉 A：当前讨论室席位与规则（右侧滑出） -->
+  <div id="seatDrawerOverlay" class="overlay right">
+    <div class="drawer">
+      <div class="panel-head">
+        <strong>👥 当前讨论室席位与规则</strong>
+        <span class="spacer"></span>
+        <button id="addRoomSeatBtn" class="tb-btn" type="button">＋ 加席位</button>
+        <button id="closeSeatDrawerBtn" class="tb-btn" type="button">关闭</button>
+      </div>
+      <div class="panel-body">
+        <div style="font-size:12px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px 10px;">
+          💡 <strong>席位说明</strong>：模型框支持直接输入关键词搜索本机 <code>ModelHub</code> 模型；勾选「共享事实」会读取你的全局记忆，取消勾选则严格隔离（适合外部挑刺/辩论席位）。
+        </div>
+        <div class="toolbar">
+          <select id="editMode" class="field-select" style="flex:1;">
+            <option value="round-robin">有序轮流（round-robin）</option>
+            <option value="free-debate">交锋反驳优先（free-debate）</option>
+            <option value="moderator">点名仲裁（moderator）</option>
+          </select>
+          <input id="editMaxTurns" class="field-input" type="number" min="2" max="20" style="width:74px;" title="最大轮次" />
+        </div>
+        <div id="seatDrawerList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+      <div class="panel-foot">
+        <button id="saveRoomSeatsBtn" class="send-btn" type="button">保存并生效</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 二级抽屉 B：模式模板库（新增 / 查看 / 默认锁定防误触 / 解锁修改 / 恢复默认） -->
+  <div id="tplDrawerOverlay" class="overlay right">
+    <div class="drawer" style="width:min(600px,95vw);">
+      <div class="panel-head">
+        <strong>🎨 讨论模式模板库</strong>
+        <span class="spacer"></span>
+        <button id="addCustomTplBtn" class="tb-btn primary" type="button">＋ 新增模式</button>
+        <button id="closeTplDrawerBtn" class="tb-btn" type="button">关闭</button>
+      </div>
+      <div class="panel-body">
+        <div style="font-size:12px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px 10px;">
+          💡 <strong>模板库说明</strong>：内置 3 种经典模式默认锁定只读（防误触）；点击「🔓 解锁编辑」可修改提示词并保存，或点右上角「＋ 新增模式」创建你的专属多模型剧本。内置模式改完也可随时一键恢复默认。
+        </div>
+        <div id="tplDrawerGrid" class="tpl-grid"></div>
+
+        <div id="tplLockBar" class="lock-bar">
+          <span id="tplLockText">🔒 模板处于只读锁定状态（防误触）</span>
+          <div style="display:flex;gap:6px;">
+            <button id="toggleTplLockBtn" class="tb-btn" type="button">🔓 解锁编辑</button>
+            <button id="delOrResetTplBtn" class="tb-btn danger" type="button" style="display:none;">删除 / 恢复默认</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <input id="tplEditLabel" class="field-input" placeholder="模式名称（例如：🧪 代码安全红蓝对抗）" style="flex:1;" disabled />
+          <select id="tplEditMode" class="field-select" style="width:150px;" disabled>
+            <option value="round-robin">有序轮流</option>
+            <option value="free-debate">交锋反驳优先</option>
+            <option value="moderator">点名仲裁</option>
+          </select>
+          <input id="tplEditMaxTurns" class="field-input" type="number" min="2" max="20" value="6" style="width:68px;" disabled />
+        </div>
+        <input id="tplEditDesc" class="field-input" placeholder="一句话说明这个模式适合什么场景" disabled />
+
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:12px;color:var(--muted);">该模式下的席位与提示词</span>
+          <button id="tplAddSeatBtn" class="tb-btn" type="button" style="display:none;">＋ 添加席位</button>
+        </div>
+        <div id="tplEditSeats" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+      <div class="panel-foot">
+        <button id="saveTplDrawerBtn" class="send-btn" type="button" style="display:none;">💾 保存模式模板</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API = './api/v1';
+    let meta = { templates: {}, models: ['chat-pro', 'chat-fast'], personas: [{ id: 'default', name: '默认角色' }] };
+    let allRooms = [];
+    let activeRoomId = '';
+    let activeRoom = null;
+    let sse = null;
+
+    // 新建弹窗状态
+    let selectedNewTplId = 'architecture-review';
+    let newModalUnlocked = false;
+    let newDraftSeats = [];
+
+    // 模板库抽屉状态
+    let editingTplId = 'architecture-review';
+    let isCreatingNewTpl = false;
+    let tplDrawerUnlocked = false;
+    let tplDraftSeats = [];
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2800);
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function personaOptsHtml(cur) {
+      return (meta.personas || [{ id: 'default', name: '默认角色' }]).map((p) => (
+        '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name + ' (' + p.id + ')') + '</option>'
+      )).join('');
+    }
+    function renderSeatCardsHtml(seats, locked, containerPrefix) {
+      const dis = locked ? ' disabled' : '';
+      return seats.map((s, idx) => (
+        '<div class="seat-editor" data-seat-idx="' + idx + '" style="border-left-color:' + esc(s.color || '#0099ff') + ';">'
+        + '<div class="toolbar">'
+        + '<input data-f="name" class="field-input" value="' + esc(s.name) + '" placeholder="席位名" style="flex:1;"' + dis + ' />'
+        + '<input data-f="model" class="field-input" list="modelDatalist" value="' + esc(s.model) + '" placeholder="ModelHub 模型" style="flex:1.2;"' + dis + ' />'
+        + (!locked ? '<button data-rm-' + containerPrefix + '="' + idx + '" class="tb-btn danger" type="button" style="padding:3px 7px;">×</button>' : '')
+        + '</div>'
+        + '<div class="toolbar">'
+        + '<select data-f="personaId" class="field-select" style="flex:1;"' + dis + '>' + personaOptsHtml(s.personaId) + '</select>'
+        + '<label style="font-size:11px;display:flex;align-items:center;gap:4px;"><input data-f="shareFacts" type="checkbox"' + (s.shareFacts ? ' checked' : '') + dis + ' />共享事实</label>'
+        + '</div>'
+        + '<textarea data-f="rolePrompt" class="field-textarea" style="min-height:46px;" placeholder="该席位的系统提示词 / 立场规则"' + dis + '>' + esc(s.rolePrompt || '') + '</textarea>'
+        + '</div>'
+      )).join('');
+    }
+    function readSeatsFromContainer(containerId, fallbackSeats) {
+      return Array.from(document.querySelectorAll('#' + containerId + ' .seat-editor')).map((el, i) => {
+        const old = fallbackSeats[i] || {};
+        return {
+          id: old.id || ('seat_' + (i + 1)),
+          avatar: old.avatar || ['🏗️', '🔍', '⚖️', '💡', '🛠️'][i % 5],
+          color: old.color || ['#0099ff', '#ff5c6c', '#2ecc71', '#f1a93b', '#bc8cff'][i % 5],
+          name: el.querySelector('[data-f="name"]').value.trim() || ('席位 ' + (i + 1)),
+          model: el.querySelector('[data-f="model"]').value.trim() || 'chat-fast',
+          personaId: el.querySelector('[data-f="personaId"]').value || 'default',
+          shareFacts: Boolean(el.querySelector('[data-f="shareFacts"]').checked),
+          rolePrompt: el.querySelector('[data-f="rolePrompt"]').value.trim(),
+        };
+      });
+    }
+
+    async function loadMeta() {
+      const res = await fetch(API + '/room/meta').then((r) => r.json());
+      if (res.ok) {
+        meta = res;
+        document.getElementById('modelDatalist').innerHTML = (meta.models || []).slice(0, 350).map((m) => (
+          '<option value="' + esc(m) + '"></option>'
+        )).join('');
+      }
+    }
+
+    async function loadRoomList() {
+      const res = await fetch(API + '/rooms').then((r) => r.json());
+      allRooms = res.rooms || [];
+      renderRoomList();
+    }
+
+    function renderRoomList() {
+      const kw = (document.getElementById('roomSearch').value || '').trim().toLowerCase();
+      const filtered = kw ? allRooms.filter((r) => (r.title + ' ' + r.topic).toLowerCase().includes(kw)) : allRooms;
+      const box = document.getElementById('roomList');
+      box.innerHTML = filtered.length
+        ? filtered.map((r) => (
+          '<div class="room-row' + (r.id === activeRoomId ? ' active' : '') + '" data-open-room="' + esc(r.id) + '">'
+          + '<div class="room-ico">💬<span class="status-dot ' + esc(r.status) + '"></span></div>'
+          + '<div class="room-meta">'
+          + '<div class="room-title">' + esc(r.title) + '</div>'
+          + '<div class="room-sub">' + r.turnCount + '/' + r.maxTurns + ' 轮 · ' + r.seatCount + ' 席位 · ' + r.totalTokens + ' tok</div>'
+          + '</div>'
+          + '<button class="room-del" data-del-room="' + esc(r.id) + '" title="删除会话">×</button>'
+          + '</div>'
+        )).join('')
+        : '<div style="padding:20px 10px;text-align:center;color:var(--muted);font-size:12px;">暂无讨论室，点右上角「＋」新建</div>';
+    }
+
+    function openRoom(roomId) {
+      activeRoomId = roomId;
+      if (sse) { sse.close(); sse = null; }
+      renderRoomList();
+      sse = new EventSource(API + '/rooms/' + encodeURIComponent(roomId) + '/stream');
+      sse.addEventListener('room_state', (e) => {
+        activeRoom = JSON.parse(e.data);
+        renderStage(activeRoom);
+        loadRoomList();
+      });
+      sse.addEventListener('turn_start', (e) => {
+        const d = JSON.parse(e.data);
+        document.getElementById('typingText').textContent =
+          (d.avatar || '🤖') + ' ' + d.seatName + '（' + d.model + '）正在输入第 ' + d.turn + '/' + d.maxTurns + ' 轮…';
+        document.getElementById('typingBar').classList.add('show');
+      });
+      sse.addEventListener('message', (e) => {
+        const msg = JSON.parse(e.data);
+        document.getElementById('typingBar').classList.remove('show');
+        if (activeRoom && !activeRoom.messages.some((m) => m.id === msg.id)) {
+          activeRoom.messages.push(msg);
+          if (msg.role === 'seat') activeRoom.turnCount += 1;
+          renderFeed(activeRoom);
+          updatePills(activeRoom);
+        }
+      });
+      sse.addEventListener('done', (e) => {
+        document.getElementById('typingBar').classList.remove('show');
+        const d = JSON.parse(e.data);
+        toast(d.reason === 'consensus' ? '✅ 已提前达成共识' : (d.reason === 'stopped' ? '已停止讨论' : '已完成全部轮次'));
+      });
+      sse.addEventListener('error', (e) => {
+        document.getElementById('typingBar').classList.remove('show');
+        if (e.data) toast('❌ ' + JSON.parse(e.data).error);
+      });
+    }
+
+    function updatePills(room) {
+      const map = {
+        idle: ['待开始', 'pill-warn'],
+        running: ['讨论中', 'pill-ok'],
+        paused: ['已暂停', 'pill-warn'],
+        completed: ['已完成', 'pill-info'],
+        stopped: ['已停止', 'pill-warn'],
+        error: ['出错', 'pill-bad'],
+      };
+      const [label, cls] = map[room.status] || [room.status, 'pill-warn'];
+      const p = document.getElementById('roomStatusPill');
+      p.textContent = label;
+      p.className = 'pill ' + cls;
+      document.getElementById('turnPill').textContent = room.turnCount + ' / ' + room.maxTurns + ' 轮';
+      document.getElementById('usagePill').textContent = (room.usage?.totalTokens || 0) + ' tok';
+    }
+
+    function renderStage(room) {
+      document.getElementById('stageTitle').textContent = room.title;
+      document.getElementById('stageSub').textContent = room.seats.map((s) => s.avatar + s.name + '(' + s.model + ')').join(' · ');
+      updatePills(room);
+      document.getElementById('atChips').innerHTML = room.seats.map((s) => (
+        '<button class="at-chip" data-at-seat="' + esc(s.name) + '" type="button">@' + esc(s.name) + '</button>'
+      )).join('');
+      renderFeed(room);
+    }
+
+    function renderFeed(room) {
+      const feed = document.getElementById('feed');
+      feed.innerHTML = (room.messages || []).map((m) => {
+        if (m.role === 'consensus') {
+          return '<div class="msg-row consensus"><div class="consensus-card">'
+            + '<div style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--ok);"><span>' + esc(m.senderName) + '</span><span class="pill pill-info">' + esc(m.model || '') + '</span></div>'
+            + '<div style="white-space:pre-wrap;">' + esc(m.content) + '</div>'
+            + '</div></div>';
+        }
+        const isHuman = m.role === 'human';
+        const thoughtHtml = m.thought
+          ? '<details class="thought"><summary>💭 查看内部思考过程</summary><pre>' + esc(m.thought) + '</pre></details>'
+          : '';
+        const tags = isHuman ? '' : (
+          '<span class="pill pill-info">' + esc(m.model || '') + '</span>'
+          + (m.personaId ? '<span class="pill pill-warn">' + esc(m.personaId) + '</span>' : '')
+          + (typeof m.shareFacts === 'boolean' ? '<span class="pill ' + (m.shareFacts ? 'pill-ok' : 'pill-warn') + '">' + (m.shareFacts ? '共享' : '隔离') + '</span>' : '')
+        );
+        const tools = isHuman ? '' : (
+          '<div class="msg-tools">'
+          + (m.latencyMs ? '<span>' + m.latencyMs + 'ms · ' + ((m.promptTokens || 0) + (m.completionTokens || 0)) + ' tok</span>' : '')
+          + '<button class="pin-btn" data-pin-msg="' + esc(m.id) + '" type="button">' + (m.remembered ? '✅ 已记住' : '📌 记住这条') + '</button>'
+          + '</div>'
+        );
+        return '<div class="msg-row ' + (isHuman ? 'human' : 'seat') + '">'
+          + '<div class="msg-av" style="border-color:' + esc(m.color || '#2a3447') + ';">' + esc(m.avatar || '🤖') + '</div>'
+          + '<div class="msg-col">'
+          + '<div class="msg-name-line"><strong>' + esc(m.senderName) + '</strong> ' + tags + '</div>'
+          + '<div class="bubble">' + thoughtHtml + esc(m.content) + '</div>'
+          + tools
+          + '</div></div>';
+      }).join('');
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    /* === 新建讨论室弹窗逻辑（含模式选择 + 默认锁定查看 / 解锁修改） === */
+    function openNewRoomModal() {
+      const ids = Object.keys(meta.templates || {});
+      if (!meta.templates[selectedNewTplId] && ids.length) selectedNewTplId = ids[0];
+      newModalUnlocked = false;
+      selectNewTemplate(selectedNewTplId);
+      document.getElementById('newRoomOverlay').classList.add('show');
+      document.getElementById('newTopic').focus();
+    }
+    function selectNewTemplate(tplId) {
+      selectedNewTplId = tplId;
+      const tpl = meta.templates[tplId] || Object.values(meta.templates)[0];
+      if (!tpl) return;
+      newDraftSeats = JSON.parse(JSON.stringify(tpl.seats || []));
+      document.getElementById('newMode').value = tpl.mode || 'round-robin';
+      document.getElementById('newMaxTurns').value = tpl.maxTurns || 6;
+      newModalUnlocked = false;
+      renderNewModalTplSection();
+    }
+    function renderNewModalTplSection() {
+      const grid = document.getElementById('newTplGrid');
+      grid.innerHTML = Object.values(meta.templates || {}).map((t) => (
+        '<div class="tpl-card' + (t.id === selectedNewTplId ? ' selected' : '') + '" data-pick-new-tpl="' + esc(t.id) + '">'
+        + '<div style="font-weight:700;">' + esc(t.label) + (t.builtin ? '' : ' <span class="pill pill-info">自定义</span>') + '</div>'
+        + '<div style="font-size:11px;color:var(--muted);">' + esc(t.desc || (t.seats.length + ' 席位')) + '</div>'
+        + '</div>'
+      )).join('');
+
+      const bar = document.getElementById('newLockBar');
+      bar.className = 'lock-bar' + (newModalUnlocked ? ' unlocked' : '');
+      document.getElementById('newLockText').textContent = newModalUnlocked
+        ? '🔓 已解锁：可直接修改各席位提示词、模型与角色（默认仅本次生效，也可保存回该模式）'
+        : '🔒 当前模式提示词已锁定（只读预览，防误触修改）';
+      document.getElementById('toggleNewLockBtn').textContent = newModalUnlocked ? '🔒 重新锁定' : '🔓 解锁编辑';
+      document.getElementById('saveNewTplBackBtn').style.display = newModalUnlocked ? 'inline-block' : 'none';
+      document.getElementById('newSeatsPreview').innerHTML = renderSeatCardsHtml(newDraftSeats, !newModalUnlocked, 'newseat');
+    }
+
+    document.getElementById('openNewModalBtn').addEventListener('click', openNewRoomModal);
+    document.getElementById('emptyNewBtn').addEventListener('click', openNewRoomModal);
+    document.getElementById('closeNewModalBtn').addEventListener('click', () => document.getElementById('newRoomOverlay').classList.remove('show'));
+    document.getElementById('cancelNewBtn').addEventListener('click', () => document.getElementById('newRoomOverlay').classList.remove('show'));
+    document.getElementById('newTplGrid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-pick-new-tpl]');
+      if (card) selectNewTemplate(card.dataset.pickNewTpl);
+    });
+    document.getElementById('toggleNewLockBtn').addEventListener('click', () => {
+      if (newModalUnlocked) newDraftSeats = readSeatsFromContainer('newSeatsPreview', newDraftSeats);
+      newModalUnlocked = !newModalUnlocked;
+      renderNewModalTplSection();
+    });
+    document.getElementById('newSeatsPreview').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rm-newseat]');
+      if (!btn) return;
+      newDraftSeats = readSeatsFromContainer('newSeatsPreview', newDraftSeats);
+      if (newDraftSeats.length <= 2) { toast('至少保留 2 个席位'); return; }
+      newDraftSeats.splice(Number(btn.dataset.rmNewseat), 1);
+      renderNewModalTplSection();
+    });
+    document.getElementById('saveNewTplBackBtn').addEventListener('click', async () => {
+      const tpl = meta.templates[selectedNewTplId];
+      const seats = readSeatsFromContainer('newSeatsPreview', newDraftSeats);
+      const res = await fetch(API + '/room/templates', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: tpl.id,
+          label: tpl.label,
+          desc: tpl.desc,
+          mode: document.getElementById('newMode').value,
+          maxTurns: Number(document.getElementById('newMaxTurns').value || 6),
+          seats,
+        }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        meta.templates = res.templates;
+        newDraftSeats = seats;
+        newModalUnlocked = false;
+        renderNewModalTplSection();
+        toast('✅ 已将修改保存回模式「' + tpl.label + '」');
+      }
+    });
+    document.getElementById('confirmCreateBtn').addEventListener('click', async () => {
+      const topic = document.getElementById('newTopic').value.trim();
+      if (!topic) { toast('请先输入讨论议题'); return; }
+      const seats = newModalUnlocked ? readSeatsFromContainer('newSeatsPreview', newDraftSeats) : newDraftSeats;
+      const res = await fetch(API + '/rooms', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          topic,
+          templateId: selectedNewTplId,
+          mode: document.getElementById('newMode').value,
+          maxTurns: Number(document.getElementById('newMaxTurns').value || 6),
+          seats,
+        }),
+      }).then((r) => r.json());
+      if (!res.ok) { toast('创建失败：' + res.error); return; }
+      document.getElementById('newTopic').value = '';
+      document.getElementById('newRoomOverlay').classList.remove('show');
+      openRoom(res.room.id);
+      await fetch(API + '/rooms/' + encodeURIComponent(res.room.id) + '/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    });
+
+    /* === 二级抽屉 A：当前讨论室席位设置 === */
+    function openSeatDrawer() {
+      if (!activeRoom) { toast('请先选择一个讨论室'); return; }
+      document.getElementById('editMode').value = activeRoom.mode || 'round-robin';
+      document.getElementById('editMaxTurns').value = activeRoom.maxTurns || 6;
+      document.getElementById('seatDrawerList').innerHTML = renderSeatCardsHtml(activeRoom.seats || [], false, 'roomseat');
+      document.getElementById('seatDrawerOverlay').classList.add('show');
+    }
+    document.getElementById('railSeatBtn').addEventListener('click', openSeatDrawer);
+    document.getElementById('headSeatBtn').addEventListener('click', openSeatDrawer);
+    document.getElementById('closeSeatDrawerBtn').addEventListener('click', () => document.getElementById('seatDrawerOverlay').classList.remove('show'));
+    document.getElementById('addRoomSeatBtn').addEventListener('click', () => {
+      if (!activeRoom) return;
+      const cur = readSeatsFromContainer('seatDrawerList', activeRoom.seats || []);
+      cur.push({
+        id: 'seat_' + Date.now().toString(36),
+        name: '新席位 ' + (cur.length + 1),
+        avatar: '🤖', color: '#bc8cff', model: 'chat-fast', personaId: 'default', shareFacts: false,
+        rolePrompt: '请从独立视角发表简明观点。',
+      });
+      activeRoom.seats = cur;
+      document.getElementById('seatDrawerList').innerHTML = renderSeatCardsHtml(cur, false, 'roomseat');
+    });
+    document.getElementById('seatDrawerList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rm-roomseat]');
+      if (!btn || !activeRoom) return;
+      const cur = readSeatsFromContainer('seatDrawerList', activeRoom.seats || []);
+      if (cur.length <= 2) { toast('至少保留 2 个席位'); return; }
+      cur.splice(Number(btn.dataset.rmRoomseat), 1);
+      activeRoom.seats = cur;
+      document.getElementById('seatDrawerList').innerHTML = renderSeatCardsHtml(cur, false, 'roomseat');
+    });
+    document.getElementById('saveRoomSeatsBtn').addEventListener('click', async () => {
+      if (!activeRoomId) return;
+      const seats = readSeatsFromContainer('seatDrawerList', activeRoom.seats || []);
+      const res = await fetch(API + '/rooms/' + encodeURIComponent(activeRoomId), {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          mode: document.getElementById('editMode').value,
+          maxTurns: Number(document.getElementById('editMaxTurns').value || 6),
+          seats,
+        }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        toast('✅ 席位与规则已更新');
+        document.getElementById('seatDrawerOverlay').classList.remove('show');
+      }
+    });
+
+    /* === 二级抽屉 B：模式模板库（新增 / 查看 / 默认锁定防误触 / 解锁编辑） === */
+    function openTplDrawer(createNew = false) {
+      document.getElementById('newRoomOverlay').classList.remove('show');
+      if (createNew) {
+        startNewCustomTemplate();
+      } else {
+        isCreatingNewTpl = false;
+        tplDrawerUnlocked = false;
+        const ids = Object.keys(meta.templates || {});
+        if (!meta.templates[editingTplId] && ids.length) editingTplId = ids[0];
+        loadTplIntoDrawer(editingTplId);
+      }
+      document.getElementById('tplDrawerOverlay').classList.add('show');
+    }
+    function startNewCustomTemplate() {
+      isCreatingNewTpl = true;
+      editingTplId = '';
+      tplDrawerUnlocked = true;
+      tplDraftSeats = [
+        { id: 'seat_1', name: '主讲人', avatar: '💡', color: '#0099ff', model: 'chat-pro', personaId: 'default', shareFacts: true, rolePrompt: '提出核心主张与可行路径，简洁清晰。' },
+        { id: 'seat_2', name: '挑战者', avatar: '🔥', color: '#ff5c6c', model: 'chat-fast', personaId: 'default', shareFacts: false, rolePrompt: '专门质疑盲区和潜在风险，提出反例。' },
+      ];
+      document.getElementById('tplEditLabel').value = '';
+      document.getElementById('tplEditDesc').value = '';
+      document.getElementById('tplEditMode').value = 'round-robin';
+      document.getElementById('tplEditMaxTurns').value = 6;
+      renderTplDrawer();
+    }
+    function loadTplIntoDrawer(id) {
+      const t = meta.templates[id];
+      if (!t) return;
+      isCreatingNewTpl = false;
+      editingTplId = id;
+      tplDrawerUnlocked = false;
+      tplDraftSeats = JSON.parse(JSON.stringify(t.seats || []));
+      document.getElementById('tplEditLabel').value = t.label || '';
+      document.getElementById('tplEditDesc').value = t.desc || '';
+      document.getElementById('tplEditMode').value = t.mode || 'round-robin';
+      document.getElementById('tplEditMaxTurns').value = t.maxTurns || 6;
+      renderTplDrawer();
+    }
+    function renderTplDrawer() {
+      document.getElementById('tplDrawerGrid').innerHTML = Object.values(meta.templates || {}).map((t) => (
+        '<div class="tpl-card' + (!isCreatingNewTpl && t.id === editingTplId ? ' selected' : '') + '" data-pick-drawer-tpl="' + esc(t.id) + '">'
+        + '<div style="font-weight:700;">' + esc(t.label) + (t.builtin ? (t.customized ? ' <span class="pill pill-warn">已定制</span>' : '') : ' <span class="pill pill-info">自定义</span>') + '</div>'
+        + '<div style="font-size:11px;color:var(--muted);">' + esc(t.desc || '') + '</div>'
+        + '</div>'
+      )).join('');
+
+      const locked = !tplDrawerUnlocked;
+      const bar = document.getElementById('tplLockBar');
+      bar.className = 'lock-bar' + (tplDrawerUnlocked ? ' unlocked' : '');
+      document.getElementById('tplLockText').textContent = isCreatingNewTpl
+        ? '✨ 正在创建新讨论模式（保存后立即出现在新建弹窗中）'
+        : (tplDrawerUnlocked ? '🔓 已解锁编辑（修改后点右下角保存）' : '🔒 当前模式已锁定（只读防误触）');
+      document.getElementById('toggleTplLockBtn').style.display = isCreatingNewTpl ? 'none' : 'inline-block';
+      document.getElementById('toggleTplLockBtn').textContent = tplDrawerUnlocked ? '🔒 重新锁定' : '🔓 解锁编辑';
+
+      const cur = meta.templates[editingTplId];
+      const delBtn = document.getElementById('delOrResetTplBtn');
+      if (!isCreatingNewTpl && tplDrawerUnlocked && cur && (!cur.builtin || cur.customized)) {
+        delBtn.style.display = 'inline-block';
+        delBtn.textContent = cur.builtin ? '↺ 恢复出厂默认' : '🗑️ 删除此模式';
+      } else {
+        delBtn.style.display = 'none';
+      }
+
+      for (const id of ['tplEditLabel', 'tplEditDesc', 'tplEditMode', 'tplEditMaxTurns']) {
+        document.getElementById(id).disabled = locked;
+      }
+      document.getElementById('tplAddSeatBtn').style.display = locked ? 'none' : 'inline-block';
+      document.getElementById('saveTplDrawerBtn').style.display = locked ? 'none' : 'inline-block';
+      document.getElementById('tplEditSeats').innerHTML = renderSeatCardsHtml(tplDraftSeats, locked, 'tplseat');
+    }
+
+    document.getElementById('railTplBtn').addEventListener('click', () => openTplDrawer(false));
+    document.getElementById('headTplBtn').addEventListener('click', () => openTplDrawer(false));
+    document.getElementById('newModalGoTplBtn').addEventListener('click', () => openTplDrawer(true));
+    document.getElementById('closeTplDrawerBtn').addEventListener('click', () => document.getElementById('tplDrawerOverlay').classList.remove('show'));
+    document.getElementById('addCustomTplBtn').addEventListener('click', startNewCustomTemplate);
+    document.getElementById('tplDrawerGrid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-pick-drawer-tpl]');
+      if (card) loadTplIntoDrawer(card.dataset.pickDrawerTpl);
+    });
+    document.getElementById('toggleTplLockBtn').addEventListener('click', () => {
+      if (tplDrawerUnlocked) tplDraftSeats = readSeatsFromContainer('tplEditSeats', tplDraftSeats);
+      tplDrawerUnlocked = !tplDrawerUnlocked;
+      renderTplDrawer();
+    });
+    document.getElementById('tplAddSeatBtn').addEventListener('click', () => {
+      tplDraftSeats = readSeatsFromContainer('tplEditSeats', tplDraftSeats);
+      tplDraftSeats.push({
+        id: 'seat_' + Date.now().toString(36),
+        name: '新席位 ' + (tplDraftSeats.length + 1),
+        avatar: '🤖', color: '#bc8cff', model: 'chat-fast', personaId: 'default', shareFacts: false,
+        rolePrompt: '请给出补充建议。',
+      });
+      renderTplDrawer();
+    });
+    document.getElementById('tplEditSeats').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rm-tplseat]');
+      if (!btn) return;
+      tplDraftSeats = readSeatsFromContainer('tplEditSeats', tplDraftSeats);
+      if (tplDraftSeats.length <= 2) { toast('至少保留 2 个席位'); return; }
+      tplDraftSeats.splice(Number(btn.dataset.rmTplseat), 1);
+      renderTplDrawer();
+    });
+    document.getElementById('saveTplDrawerBtn').addEventListener('click', async () => {
+      const label = document.getElementById('tplEditLabel').value.trim();
+      if (!label) { toast('请填写模式名称'); return; }
+      const seats = readSeatsFromContainer('tplEditSeats', tplDraftSeats);
+      const res = await fetch(API + '/room/templates', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...(isCreatingNewTpl ? {} : { id: editingTplId }),
+          label,
+          desc: document.getElementById('tplEditDesc').value.trim(),
+          mode: document.getElementById('tplEditMode').value,
+          maxTurns: Number(document.getElementById('tplEditMaxTurns').value || 6),
+          seats,
+        }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        meta.templates = res.templates;
+        editingTplId = res.template.id;
+        loadTplIntoDrawer(editingTplId);
+        toast('✅ 模式「' + label + '」已保存');
+      } else {
+        toast('保存失败：' + res.error);
+      }
+    });
+    document.getElementById('delOrResetTplBtn').addEventListener('click', async () => {
+      if (!editingTplId) return;
+      const res = await fetch(API + '/room/templates/' + encodeURIComponent(editingTplId), { method: 'DELETE' }).then((r) => r.json());
+      if (res.ok) {
+        meta.templates = res.templates;
+        const firstId = meta.templates[editingTplId] ? editingTplId : Object.keys(meta.templates)[0];
+        loadTplIntoDrawer(firstId);
+        toast('已完成删除 / 恢复默认');
+      }
+    });
+
+    /* === 主聊窗口事件 === */
+    document.getElementById('roomSearch').addEventListener('input', renderRoomList);
+    document.getElementById('roomList').addEventListener('click', async (e) => {
+      const del = e.target.closest('button[data-del-room]');
+      if (del) {
+        e.stopPropagation();
+        await fetch(API + '/rooms/' + encodeURIComponent(del.dataset.delRoom), { method: 'DELETE' });
+        if (activeRoomId === del.dataset.delRoom) { activeRoomId = ''; activeRoom = null; }
+        loadRoomList();
+        return;
+      }
+      const row = e.target.closest('[data-open-room]');
+      if (row) openRoom(row.dataset.openRoom);
+    });
+    document.getElementById('atChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-at-seat]');
+      if (!btn) return;
+      const input = document.getElementById('interjectInput');
+      input.value = '@' + btn.dataset.atSeat + ' ' + input.value;
+      input.focus();
+    });
+    document.getElementById('startBtn').addEventListener('click', async () => {
+      if (!activeRoomId) return;
+      await fetch(API + '/rooms/' + encodeURIComponent(activeRoomId) + '/start', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ additionalTurns: 3 }),
+      });
+    });
+    document.getElementById('pauseBtn').addEventListener('click', async () => {
+      if (!activeRoomId) return;
+      await fetch(API + '/rooms/' + encodeURIComponent(activeRoomId) + '/pause', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    });
+    document.getElementById('stopBtn').addEventListener('click', async () => {
+      if (!activeRoomId) return;
+      await fetch(API + '/rooms/' + encodeURIComponent(activeRoomId) + '/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    });
+    async function sendInterject() {
+      if (!activeRoomId) { toast('请先选择或新建一个讨论室'); return; }
+      const input = document.getElementById('interjectInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      await fetch(API + '/rooms/' + encodeURIComponent(activeRoomId) + '/interject', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }),
+      });
+      if (activeRoom && activeRoom.status !== 'running') {
+        await fetch(API + '/rooms/' + encodeURIComponent(activeRoomId) + '/start', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+        });
+      }
+    }
+    document.getElementById('interjectBtn').addEventListener('click', sendInterject);
+    document.getElementById('interjectInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendInterject(); }
+    });
+    async function doConsensus(writeToMemory) {
+      if (!activeRoomId) return;
+      toast('正在提炼最终共识…');
+      const res = await fetch(API + '/rooms/' + encodeURIComponent(activeRoomId) + '/consensus', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ writeToMemory }),
+      }).then((r) => r.json());
+      toast(res.ok ? (res.memoryWritten ? '✅ 共识已写入 MemoryCore' : '✅ 最终共识已生成') : ('失败：' + res.error));
+    }
+    document.getElementById('consensusBtn').addEventListener('click', () => doConsensus(false));
+    document.getElementById('consensusMemBtn').addEventListener('click', () => doConsensus(true));
+    document.getElementById('feed').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-pin-msg]');
+      if (!btn || !activeRoomId) return;
+      const res = await fetch(API + '/rooms/' + encodeURIComponent(activeRoomId) + '/remember', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ msgId: btn.dataset.pinMsg }),
+      }).then((r) => r.json());
+      toast(res.ok ? '📌 已写入 MemoryCore' : ('写入失败：' + res.error));
+    });
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      if (!activeRoomId) { toast('请先选择一个讨论室'); return; }
+      window.open(API + '/rooms/' + encodeURIComponent(activeRoomId) + '/export', '_blank');
+    });
+    // 点击遮罩关闭弹窗/抽屉
+    for (const id of ['newRoomOverlay', 'seatDrawerOverlay', 'tplDrawerOverlay']) {
+      document.getElementById(id).addEventListener('click', (e) => {
+        if (e.target.id === id) document.getElementById(id).classList.remove('show');
+      });
+    }
+
+    // 与 MemoryCore Studio (3737) 共享同一份 localStorage.memorycore_theme
+    function applyTheme(theme) {
+      const valid = ['amber', 'paper', 'pine'].includes(theme) ? theme : 'amber';
+      document.documentElement.setAttribute('data-theme', valid);
+      try { localStorage.setItem('memorycore_theme', valid); } catch {}
+      document.querySelectorAll('[data-theme-pick]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-theme-pick') === valid);
+      });
+    }
+    applyTheme((() => { try { return localStorage.getItem('memorycore_theme') || 'amber'; } catch { return 'amber'; } })());
+    document.querySelectorAll('[data-theme-pick]').forEach((b) => {
+      b.addEventListener('click', () => applyTheme(b.getAttribute('data-theme-pick')));
+    });
+
+    loadMeta().then(loadRoomList);
+  </script>
+</body>
+</html>

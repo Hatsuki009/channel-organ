@@ -1,0 +1,18 @@
+{
+  "name": "channel-organ",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "memory-core 通道器官（channel-organ）：多端 IM 接入（QQ 官方 API v2 / 微信 iLink）+ DSH/Codex/WorkBuddy/Qoder 持久化会话 + 多模型自主讨论室",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "im-gateway": "./bin/im-gateway.mjs"
+  },
+  "scripts": {
+    "start": "node bin/im-gateway.mjs",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.typecheck.json"
+  }
+}

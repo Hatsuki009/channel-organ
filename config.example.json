@@ -1,0 +1,46 @@
+{
+  "controlPort": 3743,
+  "controlHost": "127.0.0.1",
+  "organUrl": "http://127.0.0.1:3737",
+  "backend": {
+    "mode": "dsh",
+    "dshBaseUrl": "http://127.0.0.1:14723",
+    "ownerPreset": "standard",
+    "nonOwnerPreset": "qq-chat",
+    "openaiBaseUrl": "http://127.0.0.1:3740/v1",
+    "model": "chat-fast",
+    "routerUrl": "http://127.0.0.1:3742"
+  },
+  "owners": {
+    "qq": [],
+    "wechat": []
+  },
+  "allow": {
+    "qq": {
+      "users": [],
+      "groups": []
+    },
+    "wechat": {
+      "users": []
+    }
+  },
+  "channels": {
+    "qqOfficial": {
+      "enabled": false,
+      "officialLevel": "official",
+      "mode": "ws",
+      "sandbox": false,
+      "appId": "",
+      "clientSecret": "",
+      "appIdEnv": "QQ_BOT_APP_ID",
+      "clientSecretEnv": "QQ_BOT_CLIENT_SECRET"
+    },
+    "wechatIlink": {
+      "enabled": false,
+      "officialLevel": "semi-official",
+      "acknowledgeRisk": false,
+      "baseUrl": "https://ilinkai.weixin.qq.com",
+      "pollTimeoutMs": 35000
+    }
+  }
+}
