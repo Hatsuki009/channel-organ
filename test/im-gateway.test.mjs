@@ -16,10 +16,12 @@ import {
   verifyQqWebhookSignature,
 } from '../src/adapters/qq-official.mjs';
 import { createWechatIlinkAdapter } from '../src/adapters/wechat-ilink.mjs';
+import { createQqOneBotAdapter, normalizeOneBotEvent, parseOneBotMessage } from '../src/adapters/qq-onebot.mjs';
 import { createDshEngine, extractDshAssistantText, mintDshCookies, resolveDshAccessPolicy } from '../src/backends/dsh-engine.mjs';
 import { createLocalAgentRunner, parseWorkbuddyOutput } from '../src/backends/local-agents.mjs';
 import { encodeQrMatrix, renderQrSvg } from '../src/qrcode-svg.mjs';
 import { createRoomEngine } from '../src/room-engine.mjs';
+import { createSessionController } from '../src/session-controller.mjs';
 import { createImGateway } from '../src/gateway.mjs';
 
 describe('im-gateway 核心契约、QQ 官方 API v2 与微信 iLink 适配器', () => {
@@ -750,5 +752,97 @@ describe('im-gateway 核心契约、QQ 官方 API v2 与微信 iLink 适配器',
     assert.equal(replies[7], 'Qoder 首轮回复');
     assert.equal(replies[8], 'Qoder 续聊回复');
     assert.ok(calls[5].args.includes('-r') && calls[5].args.includes('qd_sess_55'));
+  });
+
+  it('普通 QQ (OneBot v11)：非官方风险门禁、CQ 码/@自身解析、真实 QQ/群号归一化与 HTTP 回复', async () => {
+    assert.throws(
+      () => createQqOneBotAdapter({ acknowledgeRisk: false, onEnvelope: () => {} }),
+      /acknowledgeRisk: true/,
+    );
+
+    const parsed = parseOneBotMessage('[CQ:at,qq=10001] 你好呀', '10001');
+    assert.equal(parsed.mentionedSelf, true);
+    assert.equal(parsed.text, '你好呀');
+
+    // 群聊未 @ 自身时默认忽略
+    assert.equal(
+      normalizeOneBotEvent({ post_type: 'message', message_type: 'group', self_id: 10001, group_id: 88888, user_id: 514000655, message: '普通水群' }, { groupRequireAt: true }),
+      null,
+    );
+
+    // 群聊 @ 自身时正常归一化，保留真实 QQ 群号与发送者 QQ 号
+    const grpEnv = normalizeOneBotEvent(
+      { post_type: 'message', message_type: 'group', self_id: 10001, group_id: 88888, user_id: 514000655, message: '[CQ:at,qq=10001] /status' },
+      { groupRequireAt: true, isOwner: (id) => id === '514000655' },
+    );
+    assert.equal(grpEnv?.channelId, '88888');
+    assert.equal(grpEnv?.senderId, '514000655');
+    assert.equal(grpEnv?.officialLevel, 'unofficial');
+    assert.equal(grpEnv?.text, '/status');
+
+    /** @type {any[]} */
+    const sent = [];
+    const ob = createQqOneBotAdapter({
+      acknowledgeRisk: true,
+      httpUrl: 'http://127.0.0.1:3000',
+      accessToken: 'tok_ob',
+      onEnvelope: () => {},
+      fetchFn: async (url, init) => {
+        sent.push({ url: String(url), body: JSON.parse(String(init?.body || '{}')) });
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      },
+    });
+    await ob.sendReply({ groupOpenId: '88888' }, '收到群消息');
+    assert.equal(sent[0].url, 'http://127.0.0.1:3000/send_group_msg');
+    assert.equal(sent[0].body.group_id, 88888);
+  });
+
+  it('微信 iLink Bot 多实例并发：各自独立 adapterId、botName 与 session 文件', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-multi-wx-'));
+    dirs.push(dir);
+    const wx1 = createWechatIlinkAdapter({
+      acknowledgeRisk: true,
+      botId: 'default',
+      botName: '工作微信',
+      stateDir: dir,
+      onEnvelope: () => {},
+    });
+    const wx2 = createWechatIlinkAdapter({
+      acknowledgeRisk: true,
+      botId: 'life',
+      botName: '生活微信',
+      stateDir: dir,
+      onEnvelope: () => {},
+    });
+    assert.equal(wx1.id, 'wechat-ilink');
+    assert.equal(wx2.id, 'wechat-ilink:life');
+    assert.equal(wx1.getStatus().botName, '工作微信');
+    assert.equal(wx2.getStatus().botName, '生活微信');
+    assert.equal(wx2.getStatus().botId, 'life');
+  });
+
+  it('按 Bot 账号独立设置管理员、白名单、默认角色与客户端引擎（inheritGlobal=false 完全隔离）', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-acc-pol-'));
+    dirs.push(dir);
+    const sc = createSessionController({
+      stateDir: dir,
+      owners: { qq: ['qq_global_owner'], wechat: ['wx_global_owner'] },
+      accountPolicies: {
+        'wechat-ilink:work': {
+          owners: ['wx_work_boss'],
+          allowUsers: ['wx_colleague'],
+          defaultRoleId: 'architect',
+          defaultClientEngine: 'codex',
+          inheritGlobal: false,
+        },
+      },
+    });
+    assert.equal(sc.isOwner('wechat', 'wx_work_boss', 'wechat-ilink:work'), true);
+    assert.equal(sc.isOwner('wechat', 'wx_global_owner', 'wechat-ilink:work'), false);
+    assert.equal(sc.isAllowed({ platform: 'wechat', channelType: 'dm', channelId: 'wx_colleague', senderId: 'wx_colleague', adapterId: 'wechat-ilink:work' }), true);
+    assert.equal(sc.isAllowed({ platform: 'wechat', channelType: 'dm', channelId: 'wx_global_owner', senderId: 'wx_global_owner', adapterId: 'wechat-ilink:work' }), false);
+    const binding = sc.getBinding({ platform: 'wechat', channelType: 'dm', channelId: 'wx_work_boss', isOwner: true, adapterId: 'wechat-ilink:work' });
+    assert.equal(binding.activeRoleId, 'architect');
+    assert.equal(binding.clientEngine, 'codex');
   });
 });

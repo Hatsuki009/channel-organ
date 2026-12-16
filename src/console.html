@@ -119,6 +119,29 @@
       padding: 8px 14px; border-radius: 10px; font-size: 12px; display: none;
     }
     .toast.show { display: block; }
+    .dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    }
+    .dot-on { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,211,153,.22); animation: pulseDot 2s infinite; }
+    .dot-warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(245,158,11,.20); }
+    .dot-bad { background: var(--bad); box-shadow: 0 0 0 3px rgba(244,63,94,.22); }
+    .dot-off { background: var(--muted); opacity: .55; }
+    @keyframes pulseDot {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(52,211,153,.28); }
+      50% { box-shadow: 0 0 0 5px rgba(52,211,153,.06); }
+    }
+    .bot-overview { display: flex; flex-wrap: wrap; gap: 8px; }
+    .bot-status-card {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px;
+      border-radius: 999px; border: 1px solid var(--border-hi); background: var(--surface-2);
+      font-size: 12px;
+    }
+    .bot-status-card.online { border-color: rgba(52,211,153,.45); }
+    .bot-status-card.error { border-color: rgba(244,63,94,.45); }
+    .wx-bot-item {
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+      background: var(--surface-2); display: flex; flex-direction: column; gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -137,46 +160,67 @@
   </header>
 
   <main class="wrap">
-    <!-- 0. 清晰 3 步上手指引 + Tobs 快速接入向导 -->
+    <!-- Bot 在线状态总览 -->
+    <section class="sec" style="padding:12px 16px;">
+      <div class="sec-head">
+        <span class="sec-title">📡 Bot 在线状态总览（🟢 在线 · 🟡 连接/待扫码 · 🔴 需重登 · ⚫ 离线/未启用）</span>
+        <span id="botOnlineSummary" class="pill pill-warn">检测中…</span>
+      </div>
+      <div id="botOverviewBar" class="bot-overview"></div>
+    </section>
+
+    <!-- 0. 快速接入向导（先选 IM 平台与执行引擎，再配对码一键认主） -->
     <section class="sec" style="border-color: var(--accent);">
       <div class="sec-head">
-        <span class="sec-title">📖 新手 3 步上手指引 &amp; 快速接入向导</span>
+        <span class="sec-title">📖 快速接入向导（先选平台与执行引擎 → 扫码/填凭据 → 配对码一键认主）</span>
         <span id="dshProbePill" class="pill pill-warn">DSH 待探测</span>
       </div>
       <div class="grid-2">
-        <div class="card" style="background:rgba(88,166,255,.06);border-color:rgba(88,166,255,.3);">
-          <strong>方式 A：微信快速接入（推荐，扫码即用）</strong>
-          <ol style="margin:4px 0 0 18px;padding:0;font-size:12px;color:var(--text);display:flex;flex-direction:column;gap:4px;">
-            <li>先点右侧 <strong>「一键探测本机 DSH」</strong> 确认 DSH 在线（绿标）；</li>
-            <li>在下方「微信卡片」勾选 <strong>同意半官方风险</strong> → 点 <strong>「扫码登录 / 刷新二维码」</strong>，用手机微信直接扫码确认；</li>
-            <li>回到这里选一个角色点 <strong>「开启快速配对」</strong>，在微信里给 Bot 发 <code>配对 XXXX</code> 即自动认主生效！</li>
-          </ol>
-        </div>
-        <div class="card" style="background:rgba(63,185,80,.06);border-color:rgba(63,185,80,.3);">
-          <strong>方式 B：QQ 官方 Bot 接入（100% 官方合规）</strong>
-          <ol style="margin:4px 0 0 18px;padding:0;font-size:12px;color:var(--text);display:flex;flex-direction:column;gap:4px;">
-            <li>前往 QQ 开放平台（<code>q.qq.com</code>）获取机器人的 <code>AppID</code> 与 <code>ClientSecret</code>；</li>
-            <li>在下方「QQ 卡片」填入凭据 → 点 <strong>「测试凭据」</strong> 通过后勾选启用并点 <strong>「保存并应用」</strong>（默认 WS 免公网）；</li>
-            <li>点下方 <strong>「开启快速配对」</strong>，在 QQ 私聊给 Bot 发 <code>配对 XXXX</code> 自动将你设为管理员（Owner）！</li>
-          </ol>
-        </div>
-      </div>
-      <div class="grid-2">
         <div class="card">
-          <div class="row"><strong>第 1 步：自动探测本机 DSH 与预设</strong></div>
-          <div id="dshProbeInfo" style="font-size:12px;color:var(--muted);">点击下方按钮自动发现运行中的 DSH 端口与可用 agentPreset。</div>
+          <div class="row"><strong>第 1 步：选择要接入的 IM 平台与执行后端</strong></div>
           <div class="row">
-            <button id="probeDshBtn" class="primary" type="button">一键探测本机 DSH</button>
+            <label class="field">
+              <span>① 选择 IM 平台</span>
+              <select id="wizardPlatformSelect">
+                <option value="wechat">💚 微信（iLink Bot · 扫码即用，支持多开）</option>
+                <option value="qq-official">🤖 QQ 官方机器人（API v2 · 100% 官方合规）</option>
+                <option value="qq-onebot">💬 普通 QQ（OneBot v11 / SnowLuma · 非官方）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>② 选择对话执行后端</span>
+              <select id="wizardEngineSelect">
+                <option value="dsh">DSH 会话引擎（完整桌面工具能力）</option>
+                <option value="codex">Codex 持久化会话</option>
+                <option value="workbuddy">WorkBuddy 持久化会话</option>
+                <option value="qoder">Qoder 持久化会话</option>
+                <option value="openai-compat">OpenAI 兼容直连（纯对话轻量）</option>
+              </select>
+            </label>
           </div>
+          <div id="wizardGuideBox" style="background:var(--accent-soft);border:1px solid var(--accent-border);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.6;"></div>
+          <div class="row">
+            <button id="wizardApplyEngineBtn" class="primary" type="button" title="将上方所选引擎保存为全局默认对话后端（单条会话/单账号仍可单独覆盖）">设为全局默认引擎</button>
+            <button id="probeDshBtn" type="button" title="仅当执行后端选为 DSH 时需要：自动发现本机运行中的 DSH 端口与可用预设">探测本机 DSH 端口与预设</button>
+          </div>
+          <div id="wizardActionHint" style="font-size:11px;color:var(--muted);">
+            「设为全局默认引擎」会同步修改第 1 节默认运行模式；「探测本机 DSH」仅在选用 DSH 引擎时用于自动发现其本机端口。
+          </div>
+          <div id="dshProbeInfo" style="font-size:11px;color:var(--muted);"></div>
         </div>
         <div class="card">
-          <div class="row"><strong>第 2 步：2 分钟快速配对认主（Bind Persona）</strong></div>
+          <div class="row"><strong>第 2 步：配对码一键收录管理员 / 白名单（免手动查 ID）</strong></div>
           <div class="row">
-            <select id="pairRoleSelect" style="max-width:200px;"></select>
-            <button id="startPairBtn" class="primary" type="button">开启快速配对</button>
+            <select id="pairPurposeSelect" style="max-width:155px;">
+              <option value="owner">设为管理员（Owner）</option>
+              <option value="allow_user">加入私聊白名单</option>
+              <option value="allow_group">加入群聊白名单</option>
+            </select>
+            <select id="pairRoleSelect" style="max-width:170px;"></select>
+            <button id="startPairBtn" class="primary" type="button">🔑 生成配对码</button>
           </div>
           <div id="pairBanner" style="font-size:12px;color:var(--muted);">
-            开启后在 QQ / 微信给 Bot 发送 4 位配对码，系统自动将你设为管理员（Owner）并绑定所选角色。
+            生成 4 位配对码后，在 QQ / 微信给 Bot（或在群里 <code>@Bot</code>）发送 <code>配对 XXXX</code>，系统自动识别平台唯一 ID 并收录，无需手动查找 OpenID。
           </div>
         </div>
       </div>
@@ -306,64 +350,143 @@
           </div>
         </div>
 
-        <!-- 微信 iLink Bot -->
+        <!-- 微信 iLink Bot（支持多 Bot 实例并发挂载） -->
         <div class="card">
           <div class="row">
-            <strong>微信（iLink Bot 长轮询）</strong>
+            <strong>微信（iLink Bot 长轮询 · 支持多开）</strong>
             <span class="pill pill-warn">半官方 / 受限协议</span>
             <span id="wxLiveStatus" class="pill pill-warn">未启用</span>
+            <span class="spacer"></span>
+            <button id="addWxBotBtn" type="button">＋ 添加微信 Bot</button>
           </div>
           <div class="risk-box">
-            ⚠️ <strong>风险告知</strong>：微信通道使用腾讯面向 OpenClaw 提供的 iLink HTTP/JSON 长轮询协议，无需 PC Hook，但非传统公开稳定开放平台 API，存在上游策略变更、限流或会话过期（<code>-14</code>）风险。本网关绝不默认启用 PC Hook / iPad 等纯非官方高危方案。
+            ⚠️ <strong>风险告知</strong>：微信通道使用腾讯面向 OpenClaw 提供的 iLink HTTP/JSON 长轮询协议，无需 PC Hook，但非传统公开稳定开放平台 API，存在上游策略变更、限流或会话过期（<code>-14</code>）风险。每个微信 Bot 独立保存扫码凭据与长轮询游标，互不干扰。
           </div>
-          <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
-            <input id="wxAckRisk" type="checkbox" /> 我已明确了解上述风险并同意启用（必填）
-          </label>
-          <div class="row">
-            <label style="display:flex;align-items:center;gap:6px;">
-              <input id="wxEnabled" type="checkbox" /> 启用微信通道
-            </label>
-            <button id="saveWxBtn" type="button">保存设置</button>
-            <button id="wxQrBtn" class="primary" type="button">扫码登录 / 刷新二维码</button>
-          </div>
+          <div id="wxBotsList" style="display:flex;flex-direction:column;gap:8px;"></div>
           <div id="wxQrBox" class="qr-box">
             <div id="wxQrMsg" style="font-size:12px;">请使用手机微信扫描下方二维码</div>
             <div id="wxQrSvgWrap" style="background:#fff;padding:8px;border-radius:10px;display:none;line-height:0;"></div>
             <a id="wxQrLink" href="#" target="_blank" rel="noreferrer" style="color:var(--accent);font-size:11px;display:none;word-break:break-all;">在新标签页打开原始链接</a>
           </div>
         </div>
+
+        <!-- 普通 QQ（OneBot v11 / SnowLuma · 非官方协议） -->
+        <div class="card">
+          <div class="row">
+            <strong>普通 QQ（OneBot v11 / SnowLuma）</strong>
+            <span class="pill pill-bad">❌ 非官方协议 · 风险自担</span>
+            <span id="obLiveStatus" class="pill pill-warn">未启用</span>
+          </div>
+          <div class="risk-box" style="border-color:rgba(244,63,94,.45);background:rgba(244,63,94,.10);">
+            ⚠️ <strong>非官方途径明确告知</strong>：普通个人 QQ 号没有腾讯官方接口，本通道通过你自行启动的本地 OneBot v11 协议端（如 SnowLuma / NapCat）连接，<strong>存在账号风控/冻结风险</strong>。本程序严格遵守 EULA，<strong>只连接、绝不自动启停协议端</strong>；若同时开着旧 <code>qq-bridge</code>，请勿对同一好友/群重复放行。
+          </div>
+          <details style="background:var(--accent-soft);border:1px solid var(--accent-border);border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.6;">
+            <summary style="cursor:pointer;font-weight:700;user-select:none;">📋 查看 SnowLuma / OneBot 协议端 4 步配置说明</summary>
+            <ol style="margin:6px 0 0 18px;padding:0;display:flex;flex-direction:column;gap:3px;">
+              <li><strong>自行启动并扫码</strong>：运行本机 SnowLuma（如 <code>launcher.bat</code>），打开 WebUI（默认 <code>http://127.0.0.1:5099</code>）扫码登录 QQ。</li>
+              <li><strong>开启两个 OneBot 端口</strong>：在 SnowLuma WebUI 中同时开启 <strong>WebSocket 服务端</strong>（<code>ws://127.0.0.1:3001</code>）和 <strong>HTTP API</strong>（<code>http://127.0.0.1:3000</code>，两端口不可相同）。</li>
+              <li><strong>填入 Token</strong>：若 WebUI 配置了 <code>accessToken</code>，填到下方输入框（未配置留空）。</li>
+              <li><strong>测试并上线</strong>：勾选风险确认 → 点 <strong>「① 测试 OneBot 连接」</strong> → 勾选「启用通道」并点 <strong>「② 保存并应用普通 QQ」</strong>。</li>
+            </ol>
+          </details>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+            <input id="obAckRisk" type="checkbox" /> 我已明确了解普通 QQ 属于非官方途径并自行承担风险（必填）
+          </label>
+          <div class="row">
+            <label class="field"><span>OneBot WS 地址</span><input id="obWsUrl" type="text" placeholder="ws://127.0.0.1:3001" /></label>
+            <label class="field"><span>OneBot HTTP 地址</span><input id="obHttpUrl" type="text" placeholder="http://127.0.0.1:3000" /></label>
+          </div>
+          <div class="row">
+            <label class="field"><span>AccessToken（留空保持已保存）</span><input id="obToken" type="password" placeholder="SnowLuma WebUI 配置的 token" /></label>
+            <label style="display:flex;align-items:center;gap:6px;margin-top:16px;">
+              <input id="obGroupAt" type="checkbox" checked /> 群聊仅 @ 触发
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;margin-top:16px;">
+              <input id="obEnabled" type="checkbox" /> 启用通道
+            </label>
+          </div>
+          <details style="border:1px solid var(--border-hi);border-radius:8px;padding:8px 10px;background:var(--surface-2);font-size:12px;">
+            <summary style="cursor:pointer;font-weight:600;user-select:none;color:var(--accent);">⚙️ 二级菜单：OneBot v11 / SnowLuma 高级协议设置</summary>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+              <div class="row">
+                <label class="field">
+                  <span>消息段格式（message_format）</span>
+                  <select id="obMsgFormat">
+                    <option value="array">array（OneBot v11 标准消息段数组 · 推荐）</option>
+                    <option value="string">string（CQ 码字符串兼容模式）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>SnowLuma WebUI 地址</span>
+                  <input id="obWebuiUrl" type="text" placeholder="http://127.0.0.1:5099" />
+                </label>
+              </div>
+              <div class="row">
+                <label class="field">
+                  <span>断线重连间隔（ms）</span>
+                  <input id="obReconnectMs" type="number" min="1000" step="1000" placeholder="5000" />
+                </label>
+                <label class="field">
+                  <span>API 请求超时（ms）</span>
+                  <input id="obApiTimeoutMs" type="number" min="2000" step="1000" placeholder="15000" />
+                </label>
+                <label class="field">
+                  <span>心跳检测间隔（ms，0 关闭）</span>
+                  <input id="obHeartbeatMs" type="number" min="0" step="5000" placeholder="30000" />
+                </label>
+              </div>
+              <div class="row">
+                <label style="display:flex;align-items:center;gap:6px;">
+                  <input id="obReportSelf" type="checkbox" /> 上报自身消息（report_self_message，默认关闭防死循环）
+                </label>
+                <span class="spacer"></span>
+                <a id="obOpenWebuiLink" href="http://127.0.0.1:5099" target="_blank" rel="noreferrer" class="back" style="font-size:11px;">↗ 打开 SnowLuma WebUI</a>
+              </div>
+            </div>
+          </details>
+          <div class="row">
+            <button id="testObBtn" type="button">① 测试 OneBot 连接</button>
+            <button id="saveObBtn" class="primary" type="button">② 保存并应用普通 QQ</button>
+            <span id="obHint" style="font-size:11px;color:var(--muted);"></span>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- 3. 白名单与管理员可视化管理 -->
+    <!-- 3. 白名单与管理员可视化管理（支持按不同 Bot 账号独立设置管理员、白名单、默认角色与客户端） -->
     <section class="sec">
-      <div class="sec-head">
-        <span class="sec-title">3. 白名单与管理员（严格按平台唯一 ID 鉴权，空白名单默认全部拦截）</span>
-      </div>
-      <div style="background:rgba(88,166,255,.07);border:1px solid rgba(88,166,255,.28);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.6;">
-        💡 <strong>重要提示（为什么不能直接填 QQ 号 / 群号 / 微信号）</strong>：<br/>
-        QQ 官方 API v2 与微信 iLink 出于平台隐私限制，下发的是加密后的 <code>openid</code> / <code>xxx@im.wechat</code>，<strong>不会返回真实 QQ 号、QQ 群号或微信号</strong>。<br/>
-        👉 <strong>最简单添加方式</strong>：让好友私聊或在群里 <code>@机器人</code> 发任意一句话，系统拦截后会立刻出现在下方 <strong>「待认领入站账号/群」</strong>，点击 <strong>「设为 Owner」</strong> 或 <strong>「加白名单」</strong> 即可一键收录，并可在第 4 节给它起直观备注（如 <code>我的 QQ</code> / <code>测试群</code>）。
-      </div>
-      <div id="wlClaimBox" style="display:none;background:var(--card);border:1px dashed var(--accent);border-radius:8px;padding:8px 10px;">
-        <div style="font-size:12px;font-weight:600;margin-bottom:6px;color:var(--accent);">📥 待认领入站账号 / 群（刚给 Bot 发过消息，点击一键加入白名单）：</div>
-        <div id="wlClaimList" class="chips"></div>
-      </div>
-      <details style="font-size:12px;color:var(--muted);">
-        <summary style="cursor:pointer;user-select:none;">高级：手动粘贴已知的平台 OpenID / 微信内部 ID</summary>
-        <div class="row" style="margin-top:8px;">
-          <select id="wlTarget" style="max-width:220px;">
-            <option value="owners.qq">QQ 管理员（user_openid）</option>
-            <option value="allow.qq.users">QQ 白名单用户（user_openid）</option>
-            <option value="allow.qq.groups">QQ 白名单群（group_openid）</option>
-            <option value="owners.wechat">微信管理员（ilink user_id）</option>
-            <option value="allow.wechat.users">微信白名单用户（ilink user_id）</option>
-          </select>
-          <input id="wlValue" type="text" placeholder="粘贴平台下发的 openid / xxx@im.wechat（非 QQ 号或微信号）" style="max-width:380px;" />
-          <button id="wlAddBtn" class="primary" type="button">＋ 手动添加</button>
+      <div class="sec-head" style="flex-wrap:wrap;">
+        <span class="sec-title">3. 白名单与管理员（支持按不同 Bot 账号独立设置）</span>
+        <div class="row">
+          <label style="font-size:12px;color:var(--muted);">当前配置账号：</label>
+          <select id="wlAccountSelect" style="width:auto;min-width:210px;padding:4px 10px;font-size:12px;font-weight:600;"></select>
         </div>
-      </details>
-      <div id="wlGroups" class="grid-2"></div>
+      </div>
+      <div id="wlAccountPanel" style="display:none;"></div>
+      <div id="wlGlobalPanel">
+        <div style="background:rgba(88,166,255,.07);border:1px solid rgba(88,166,255,.28);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.6;margin-bottom:8px;">
+          💡 <strong>说明</strong>：这里设置的是<strong>全局默认</strong>管理员与白名单；在右上角「当前配置账号」下拉框切换到任意具体 Bot（如 <code>QQ 官方</code> / <code>普通 QQ</code> / <code>微信 Bot #1</code> / <code>微信 Bot #2</code>），即可为该账号单独设置专属管理员、白名单、默认角色与默认接入客户端（并可关闭“继承全局”实现完全隔离）。
+        </div>
+        <div id="wlClaimBox" style="display:none;background:var(--card);border:1px dashed var(--accent);border-radius:8px;padding:8px 10px;margin-bottom:8px;">
+          <div style="font-size:12px;font-weight:600;margin-bottom:6px;color:var(--accent);">📥 待认领入站账号 / 群（刚给 Bot 发过消息，点击一键加入白名单）：</div>
+          <div id="wlClaimList" class="chips"></div>
+        </div>
+        <details style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+          <summary style="cursor:pointer;user-select:none;">高级：手动粘贴已知的平台 OpenID / 微信内部 ID</summary>
+          <div class="row" style="margin-top:8px;">
+            <select id="wlTarget" style="max-width:220px;">
+              <option value="owners.qq">QQ 管理员（user_openid）</option>
+              <option value="allow.qq.users">QQ 白名单用户（user_openid）</option>
+              <option value="allow.qq.groups">QQ 白名单群（group_openid）</option>
+              <option value="owners.wechat">微信管理员（ilink user_id）</option>
+              <option value="allow.wechat.users">微信白名单用户（ilink user_id）</option>
+            </select>
+            <input id="wlValue" type="text" placeholder="粘贴平台下发的 openid / xxx@im.wechat（非 QQ 号或微信号）" style="max-width:380px;" />
+            <button id="wlAddBtn" class="primary" type="button">＋ 手动添加</button>
+          </div>
+        </details>
+        <div id="wlGroups" class="grid-2"></div>
+      </div>
     </section>
 
     <!-- 4. 会话角色切换与 shareFacts 开关 -->
@@ -380,12 +503,25 @@
       </table>
     </section>
 
-    <!-- 5. 审计日志 -->
+    <!-- 5. 审计日志（支持按平台/会话筛选、简洁时间到分钟 + 精确时间开关、最多 500 条） -->
     <section class="sec">
-      <div class="sec-head">
-        <span class="sec-title">5. 近期操作审计日志（最近 50 条）</span>
+      <div class="sec-head" style="flex-wrap:wrap;">
+        <span class="sec-title">5. 近期操作审计日志 <span id="auditCountBadge" class="pill pill-warn" style="margin-left:6px;">0 / 500 条</span></span>
+        <div class="row">
+          <select id="auditPlatformFilter" style="width:auto;min-width:110px;padding:4px 8px;font-size:12px;">
+            <option value="all">全部平台</option>
+            <option value="qq">QQ</option>
+            <option value="wechat">微信</option>
+          </select>
+          <select id="auditSessionFilter" style="width:auto;min-width:150px;padding:4px 8px;font-size:12px;">
+            <option value="all">全部会话</option>
+          </select>
+          <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;">
+            <input id="auditExactTimeToggle" type="checkbox" /> 精确时间（含秒）
+          </label>
+        </div>
       </div>
-      <div id="auditBox" class="audit"></div>
+      <div id="auditBox" class="audit" style="max-height:260px;"></div>
     </section>
   </main>
 
@@ -396,6 +532,7 @@
     let currentCfg = null;
     let currentChannels = [];
     let currentBindings = {};
+    let currentAuditLogs = [];
     let personas = [{ id: 'default', name: '默认角色', shareFacts: true }];
     let qrPollTimer = null;
     let pairPollTimer = null;
@@ -499,20 +636,97 @@
       document.getElementById('qqEnabled').checked = Boolean(qq.enabled);
       document.getElementById('qqSecretHint').textContent = qq.hasClientSecret ? '✓ 已配置密钥' : '尚未配置密钥';
 
-      const wx = currentCfg.channels?.wechatIlink || {};
-      document.getElementById('wxAckRisk').checked = Boolean(wx.acknowledgeRisk);
-      document.getElementById('wxEnabled').checked = Boolean(wx.enabled);
+      const ob = currentCfg.channels?.qqOneBot || {};
+      document.getElementById('obAckRisk').checked = Boolean(ob.acknowledgeRisk);
+      document.getElementById('obWsUrl').value = ob.wsUrl || 'ws://127.0.0.1:3001';
+      document.getElementById('obHttpUrl').value = ob.httpUrl || 'http://127.0.0.1:3000';
+      document.getElementById('obGroupAt').checked = ob.groupRequireAt !== false;
+      document.getElementById('obEnabled').checked = Boolean(ob.enabled);
+      document.getElementById('obMsgFormat').value = ob.messageFormat === 'string' ? 'string' : 'array';
+      document.getElementById('obWebuiUrl').value = ob.webuiUrl || 'http://127.0.0.1:5099';
+      document.getElementById('obOpenWebuiLink').href = ob.webuiUrl || 'http://127.0.0.1:5099';
+      document.getElementById('obReconnectMs').value = String(ob.reconnectMs ?? 5000);
+      document.getElementById('obApiTimeoutMs').value = String(ob.apiTimeoutMs ?? 15000);
+      document.getElementById('obHeartbeatMs').value = String(ob.heartbeatIntervalMs ?? 30000);
+      document.getElementById('obReportSelf').checked = ob.reportSelfMessage === true;
+      document.getElementById('obHint').textContent = ob.hasAccessToken ? '✓ 已保存 Token' : '未填 Token';
 
       const liveMap = new Map((stRes.channels || []).map((c) => [c.adapter, c]));
-      const qqLive = liveMap.get('qq-official');
-      const qqPill = document.getElementById('qqLiveStatus');
-      qqPill.textContent = qqLive ? ('状态：' + qqLive.status) : '未运行';
-      qqPill.className = 'pill ' + (qqLive?.status === 'online' ? 'pill-ok' : 'pill-warn');
+      function statusMeta(enabled, live) {
+        if (!enabled) return { dot: 'dot-off', label: '未启用', pill: 'pill-warn', cls: '' };
+        if (!live) return { dot: 'dot-off', label: '离线', pill: 'pill-warn', cls: '' };
+        if (live.status === 'online') return { dot: 'dot-on', label: '在线', pill: 'pill-ok', cls: 'online' };
+        if (live.status === 'reauth_required' || live.status === 'error') {
+          return { dot: 'dot-bad', label: live.status === 'reauth_required' ? '需重登' : '异常', pill: 'pill-bad', cls: 'error' };
+        }
+        return { dot: 'dot-warn', label: live.status === 'qr_pending' ? '待扫码' : (live.status || '连接中'), pill: 'pill-warn', cls: '' };
+      }
 
-      const wxLive = liveMap.get('wechat-ilink');
+      const qqLive = liveMap.get('qq-official');
+      const qqMeta = statusMeta(qq.enabled, qqLive);
+      const qqPill = document.getElementById('qqLiveStatus');
+      qqPill.innerHTML = '<span class="dot ' + qqMeta.dot + '"></span> ' + esc(qqMeta.label);
+      qqPill.className = 'pill ' + qqMeta.pill;
+
+      const obLive = liveMap.get('qq-onebot');
+      const obMeta = statusMeta(ob.enabled, obLive);
+      const obPill = document.getElementById('obLiveStatus');
+      obPill.innerHTML = '<span class="dot ' + obMeta.dot + '"></span> ' + esc(obMeta.label + (obLive?.selfId ? (' · QQ ' + obLive.selfId) : ''));
+      obPill.className = 'pill ' + obMeta.pill;
+
+      const wxBots = Array.isArray(currentCfg.channels?.wechatBots) && currentCfg.channels.wechatBots.length
+        ? currentCfg.channels.wechatBots
+        : [{ id: 'default', name: '微信 Bot #1', ...(currentCfg.channels?.wechatIlink || {}) }];
+      let wxOnlineCount = 0;
+      const wxListEl = document.getElementById('wxBotsList');
+      wxListEl.innerHTML = wxBots.map((bot, idx) => {
+        const adapterKey = bot.id === 'default' ? 'wechat-ilink' : ('wechat-ilink:' + bot.id);
+        const live = liveMap.get(adapterKey);
+        const m = statusMeta(bot.enabled, live);
+        if (live?.status === 'online') wxOnlineCount += 1;
+        return '<div class="wx-bot-item" data-wx-bot-id="' + esc(bot.id) + '">'
+          + '<div class="row">'
+          + '<span class="dot ' + m.dot + '"></span>'
+          + '<input type="text" data-wx-name="' + esc(bot.id) + '" value="' + esc(bot.name || ('微信 Bot #' + (idx + 1))) + '" style="max-width:170px;font-weight:600;" placeholder="Bot 名称" />'
+          + '<span class="pill ' + m.pill + '">' + esc(m.label) + '</span>'
+          + '<span style="font-size:11px;color:var(--muted);">ID: <code>' + esc(bot.id) + '</code></span>'
+          + '<span class="spacer"></span>'
+          + (bot.id !== 'default' ? '<button type="button" class="danger" data-wx-del="' + esc(bot.id) + '" style="padding:3px 8px;font-size:11px;">删除</button>' : '')
+          + '</div>'
+          + '<div class="row" style="font-size:12px;">'
+          + '<label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" data-wx-ack="' + esc(bot.id) + '"' + (bot.acknowledgeRisk ? ' checked' : '') + ' /> 同意半官方风险</label>'
+          + '<label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" data-wx-en="' + esc(bot.id) + '"' + (bot.enabled ? ' checked' : '') + ' /> 启用</label>'
+          + '<button type="button" data-wx-save="' + esc(bot.id) + '">保存</button>'
+          + '<button type="button" class="primary" data-wx-qr="' + esc(bot.id) + '">扫码登录 / 刷新二维码</button>'
+          + '</div>'
+          + '</div>';
+      }).join('');
       const wxPill = document.getElementById('wxLiveStatus');
-      wxPill.textContent = wxLive ? ('状态：' + wxLive.status) : '未运行';
-      wxPill.className = 'pill ' + (wxLive?.status === 'online' ? 'pill-ok' : (wxLive?.status === 'reauth_required' ? 'pill-bad' : 'pill-warn'));
+      wxPill.innerHTML = '<span class="dot ' + (wxOnlineCount > 0 ? 'dot-on' : 'dot-off') + '"></span> ' + wxOnlineCount + '/' + wxBots.length + ' 在线';
+      wxPill.className = 'pill ' + (wxOnlineCount > 0 ? 'pill-ok' : 'pill-warn');
+
+      // 顶部 Bot 在线状态总览条
+      const overviewItems = [
+        { name: 'QQ 官方机器人', sub: qq.appId ? ('AppID ' + qq.appId) : '', meta: qqMeta },
+        { name: '普通 QQ (OneBot)', sub: obLive?.selfId ? ('QQ ' + obLive.selfId) : '', meta: obMeta },
+        ...wxBots.map((bot, idx) => {
+          const adapterKey = bot.id === 'default' ? 'wechat-ilink' : ('wechat-ilink:' + bot.id);
+          const live = liveMap.get(adapterKey);
+          return { name: bot.name || ('微信 Bot #' + (idx + 1)), sub: '微信', meta: statusMeta(bot.enabled, live) };
+        }),
+      ];
+      const onlineTotal = overviewItems.filter((x) => x.meta.dot === 'dot-on').length;
+      const sumEl = document.getElementById('botOnlineSummary');
+      sumEl.textContent = onlineTotal + ' / ' + overviewItems.length + ' 在线';
+      sumEl.className = 'pill ' + (onlineTotal > 0 ? 'pill-ok' : 'pill-warn');
+      document.getElementById('botOverviewBar').innerHTML = overviewItems.map((it) => (
+        '<div class="bot-status-card ' + it.meta.cls + '">'
+        + '<span class="dot ' + it.meta.dot + '"></span>'
+        + '<strong>' + esc(it.name) + '</strong>'
+        + (it.sub ? '<span style="color:var(--muted);font-size:11px;">' + esc(it.sub) + '</span>' : '')
+        + '<span class="pill ' + it.meta.pill + '" style="padding:1px 6px;font-size:10px;">' + esc(it.meta.label) + '</span>'
+        + '</div>'
+      )).join('');
 
       // 3. 白名单
       renderWhitelist();
@@ -553,38 +767,237 @@
         }).join('')
         : '<tr><td colspan="5" style="color:var(--muted);">暂无活跃 IM 会话（收到第一条消息后自动出现）。</td></tr>';
 
-      // 5. 审计日志
+      // 5. 审计日志（支持按平台/会话切换 + 默认显示到分钟 + 直观会话名）
+      currentAuditLogs = stRes.audit || [];
+      renderAuditLogs();
+    }
+
+    function formatAuditTime(iso, exact) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso || '');
+      const pad = (n) => String(n).padStart(2, '0');
+      if (exact) {
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+          + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+      }
+      return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    function friendlySessionLabel(platform, channelId) {
+      const key = platform + ':' + channelId;
+      const b = currentBindings[key];
+      const botShort = platform === 'qq' ? 'QQ' : (platform === 'wechat' ? '微信' : platform);
+      if (b?.peerLabel) return botShort + ' · ' + b.peerLabel;
+      const shortId = String(channelId || '').length > 12
+        ? (String(channelId).slice(0, 6) + '…' + String(channelId).slice(-4))
+        : String(channelId || '');
+      return botShort + ' · ' + shortId;
+    }
+
+    function renderAuditLogs() {
+      const platSel = document.getElementById('auditPlatformFilter');
+      const sessSel = document.getElementById('auditSessionFilter');
+      const exactTime = document.getElementById('auditExactTimeToggle')?.checked === true;
+      const platFilter = platSel?.value || 'all';
+
+      // 动态更新会话下拉列表（保持当前选中项）
+      const prevSess = sessSel?.value || 'all';
+      const sessMap = new Map();
+      for (const a of currentAuditLogs) {
+        if (platFilter !== 'all' && a.platform !== platFilter) continue;
+        const k = a.platform + ':' + a.channelId;
+        if (!sessMap.has(k)) sessMap.set(k, friendlySessionLabel(a.platform, a.channelId));
+      }
+      if (sessSel) {
+        sessSel.innerHTML = '<option value="all">全部会话 (' + sessMap.size + ')</option>'
+          + Array.from(sessMap.entries()).map(([k, lbl]) => (
+            '<option value="' + esc(k) + '"' + (k === prevSess ? ' selected' : '') + '>' + esc(lbl) + '</option>'
+          )).join('');
+      }
+      const sessFilter = sessSel?.value || 'all';
+
+      const filtered = currentAuditLogs.filter((a) => {
+        if (platFilter !== 'all' && a.platform !== platFilter) return false;
+        if (sessFilter !== 'all' && (a.platform + ':' + a.channelId) !== sessFilter) return false;
+        return true;
+      });
+
+      const badge = document.getElementById('auditCountBadge');
+      if (badge) badge.textContent = filtered.length + ' / 500 条';
+
       const auditBox = document.getElementById('auditBox');
-      const logs = stRes.audit || [];
-      auditBox.innerHTML = logs.length
-        ? logs.map((a) => '<div>[' + esc(a.at) + '] ' + esc(a.platform) + '/' + esc(a.channelId) + ' (' + esc(a.roleId) + ', facts=' + a.shareFacts + ') ' + esc(a.action) + ' - ' + esc(a.summary) + '</div>').join('')
-        : '<div>暂无审计记录。</div>';
+      auditBox.innerHTML = filtered.length
+        ? filtered.map((a) => {
+          const tStr = formatAuditTime(a.at, exactTime);
+          const lbl = friendlySessionLabel(a.platform, a.channelId);
+          return '<div title="原始会话：' + esc(a.platform + ':' + a.channelId) + ' | 完整时间：' + esc(a.at) + '" style="padding:3px 0;border-bottom:1px solid var(--border);">'
+            + '<span style="color:var(--muted);">[' + esc(tStr) + ']</span> '
+            + '<strong style="color:var(--text);">' + esc(lbl) + '</strong> '
+            + '<span style="color:var(--accent);">(' + esc(a.roleId) + ' · ' + (a.shareFacts ? '共享' : '隔离') + ')</span> '
+            + '<code>' + esc(a.action) + '</code> — ' + esc(a.summary)
+            + '</div>';
+        }).join('')
+        : '<div>暂无匹配的审计记录。</div>';
+    }
+
+    function listKnownBotAccounts() {
+      const wxBots = Array.isArray(currentCfg.channels?.wechatBots) && currentCfg.channels.wechatBots.length
+        ? currentCfg.channels.wechatBots
+        : [{ id: 'default', name: '微信 Bot #1' }];
+      return [
+        { id: '__global__', label: '🌐 全局默认（兼容所有账号）', platform: 'all' },
+        { id: 'qq-official', label: '🤖 QQ 官方机器人 (qq-official)', platform: 'qq' },
+        { id: 'qq-onebot', label: '💬 普通 QQ OneBot (qq-onebot)', platform: 'qq' },
+        ...wxBots.map((b, idx) => ({
+          id: b.id === 'default' ? 'wechat-ilink' : ('wechat-ilink:' + b.id),
+          label: '💚 ' + (b.name || ('微信 Bot #' + (idx + 1))) + ' (' + (b.id === 'default' ? 'wechat-ilink' : b.id) + ')',
+          platform: 'wechat',
+        })),
+      ];
     }
 
     function renderWhitelist() {
-      const groups = [
-        { key: 'owners.qq', platform: 'qq', label: 'QQ 管理员（Owner）', list: currentCfg.owners?.qq || [] },
-        { key: 'allow.qq.users', platform: 'qq', label: 'QQ 白名单用户', list: currentCfg.allow?.qq?.users || [] },
-        { key: 'allow.qq.groups', platform: 'qq', label: 'QQ 白名单群', list: currentCfg.allow?.qq?.groups || [] },
-        { key: 'owners.wechat', platform: 'wechat', label: '微信管理员（Owner）', list: currentCfg.owners?.wechat || [] },
-        { key: 'allow.wechat.users', platform: 'wechat', label: '微信白名单用户', list: currentCfg.allow?.wechat?.users || [] },
-      ];
-      document.getElementById('wlGroups').innerHTML = groups.map((g) => (
-        '<div class="card"><div style="font-size:12px;color:var(--muted);">' + esc(g.label) + '</div>'
-        + '<div class="chips">'
-        + (g.list.length
-          ? g.list.map((id) => {
-            const b = currentBindings[g.platform + ':' + id];
-            const label = b?.peerLabel ? (b.peerLabel + ' · ') : '';
-            const shortId = id.length > 16 ? (id.slice(0, 6) + '…' + id.slice(-4)) : id;
-            return '<span class="chip" title="完整平台 ID：' + esc(id) + '">'
-              + (label ? '<strong>' + esc(label) + '</strong>' : '')
+      const accounts = listKnownBotAccounts();
+      const sel = document.getElementById('wlAccountSelect');
+      const prevAcc = sel.value || '__global__';
+      sel.innerHTML = accounts.map((a) => '<option value="' + esc(a.id) + '">' + esc(a.label) + '</option>').join('');
+      sel.value = accounts.some((a) => a.id === prevAcc) ? prevAcc : '__global__';
+
+      const accId = sel.value;
+      const globalPanel = document.getElementById('wlGlobalPanel');
+      const accPanel = document.getElementById('wlAccountPanel');
+
+      if (accId === '__global__') {
+        globalPanel.style.display = 'block';
+        accPanel.style.display = 'none';
+        const groups = [
+          { key: 'owners.qq', platform: 'qq', label: 'QQ 管理员（Owner）', list: currentCfg.owners?.qq || [] },
+          { key: 'allow.qq.users', platform: 'qq', label: 'QQ 白名单用户', list: currentCfg.allow?.qq?.users || [] },
+          { key: 'allow.qq.groups', platform: 'qq', label: 'QQ 白名单群', list: currentCfg.allow?.qq?.groups || [] },
+          { key: 'owners.wechat', platform: 'wechat', label: '微信管理员（Owner）', list: currentCfg.owners?.wechat || [] },
+          { key: 'allow.wechat.users', platform: 'wechat', label: '微信白名单用户', list: currentCfg.allow?.wechat?.users || [] },
+        ];
+        document.getElementById('wlGroups').innerHTML = groups.map((g) => (
+          '<div class="card"><div style="font-size:12px;color:var(--muted);">' + esc(g.label) + '</div>'
+          + '<div class="chips">'
+          + (g.list.length
+            ? g.list.map((id) => {
+              const b = currentBindings[g.platform + ':' + id];
+              const label = b?.peerLabel ? (b.peerLabel + ' · ') : '';
+              const shortId = id.length > 16 ? (id.slice(0, 6) + '…' + id.slice(-4)) : id;
+              return '<span class="chip" title="完整平台 ID：' + esc(id) + '">'
+                + (label ? '<strong>' + esc(label) + '</strong>' : '')
+                + '<code>' + esc(shortId) + '</code>'
+                + '<button data-del-wl="' + esc(g.key) + '|' + esc(id) + '" title="移除">×</button></span>';
+            }).join('')
+            : '<span style="color:var(--muted);font-size:12px;">空（默认拦截）</span>')
+          + '</div></div>'
+        )).join('');
+        return;
+      }
+
+      globalPanel.style.display = 'none';
+      accPanel.style.display = 'block';
+      const accMeta = accounts.find((a) => a.id === accId) || { id: accId, label: accId, platform: 'qq' };
+      const allPolicies = currentCfg.accountPolicies || {};
+      const pol = {
+        owners: [],
+        allowUsers: [],
+        allowGroups: [],
+        defaultRoleId: 'default',
+        defaultClientEngine: '',
+        inheritGlobal: true,
+        ...(allPolicies[accId] || {}),
+      };
+      const roleOpts = personas.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === pol.defaultRoleId ? ' selected' : '') + '>' + esc(p.name + ' (' + p.id + ')') + '</option>').join('');
+      const engOpts = [
+        ['', '跟随全局默认'],
+        ['dsh', 'DSH 会话引擎'],
+        ['codex', 'Codex 持久化会话'],
+        ['workbuddy', 'WorkBuddy 持久化会话'],
+        ['qoder', 'Qoder 持久化会话'],
+        ['openai-compat', 'OpenAI 兼容直连'],
+      ].map(([v, l]) => '<option value="' + v + '"' + (v === (pol.defaultClientEngine || '') ? ' selected' : '') + '>' + l + '</option>').join('');
+
+      const renderChipList = (field, list) => list.length
+        ? list.map((id) => {
+          const b = currentBindings[accMeta.platform + ':' + id];
+          const lbl = b?.peerLabel ? (b.peerLabel + ' · ') : '';
+          const shortId = id.length > 16 ? (id.slice(0, 6) + '…' + id.slice(-4)) : id;
+          return '<span class="chip" title="完整 ID：' + esc(id) + '">'
+            + (lbl ? '<strong>' + esc(lbl) + '</strong>' : '')
+            + '<code>' + esc(shortId) + '</code>'
+            + '<button type="button" data-acc-del="' + esc(accId) + '|' + esc(field) + '|' + esc(id) + '" title="移除">×</button></span>';
+        }).join('')
+        : '<span style="color:var(--muted);font-size:12px;">空</span>';
+
+      const renderGlobalMigrate = () => {
+        const gOwners = accMeta.platform === 'qq' ? (currentCfg.owners?.qq || []) : (currentCfg.owners?.wechat || []);
+        const gUsers = accMeta.platform === 'qq' ? (currentCfg.allow?.qq?.users || []) : (currentCfg.allow?.wechat?.users || []);
+        const gGroups = accMeta.platform === 'qq' ? (currentCfg.allow?.qq?.groups || []) : [];
+        const items = [
+          ...gOwners.map((id) => ({ src: 'owners', dst: 'owners', label: '全局管理员', id })),
+          ...gUsers.map((id) => ({ src: 'allowUsers', dst: 'allowUsers', label: '全局私聊白名单', id })),
+          ...gGroups.map((id) => ({ src: 'allowGroups', dst: 'allowGroups', label: '全局群白名单', id })),
+        ];
+        if (!items.length) return '';
+        return '<div style="background:var(--accent-soft);border:1px dashed var(--accent-border);border-radius:8px;padding:8px 10px;">'
+          + '<div style="font-size:12px;font-weight:600;margin-bottom:6px;">📦 将全局已存在的管理员 / 白名单直接复制或移动到当前账号：</div>'
+          + '<div class="chips">'
+          + items.map((it) => {
+            const b = currentBindings[accMeta.platform + ':' + it.id];
+            const lbl = b?.peerLabel ? (b.peerLabel + ' · ') : '';
+            const shortId = it.id.length > 14 ? (it.id.slice(0, 6) + '…' + it.id.slice(-4)) : it.id;
+            return '<span class="chip" title="完整 ID：' + esc(it.id) + '">'
+              + '<span style="color:var(--muted);">' + esc(it.label) + '</span> '
+              + (lbl ? '<strong>' + esc(lbl) + '</strong>' : '')
               + '<code>' + esc(shortId) + '</code>'
-              + '<button data-del-wl="' + esc(g.key) + '|' + esc(id) + '" title="移除">×</button></span>';
+              + '<button type="button" data-acc-copy="' + esc(accId) + '|' + esc(it.dst) + '|' + esc(it.id) + '" style="color:var(--accent);font-size:11px;">复制</button>'
+              + '<button type="button" data-acc-move="' + esc(accId) + '|' + esc(accMeta.platform) + '|' + esc(it.src) + '|' + esc(it.id) + '" style="color:var(--ok);font-size:11px;">移动</button>'
+              + '</span>';
           }).join('')
-          : '<span style="color:var(--muted);font-size:12px;">空（默认拦截）</span>')
-        + '</div></div>'
-      )).join('');
+          + '</div></div>';
+      };
+
+      accPanel.innerHTML = '<div class="card" style="gap:10px;">'
+        + '<div class="row">'
+        + '<strong>' + esc(accMeta.label) + ' 独立权限与默认设置</strong>'
+        + '<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-left:auto;">'
+        + '<input id="accInheritGlobal" type="checkbox"' + (pol.inheritGlobal !== false ? ' checked' : '') + ' /> 同时继承全局管理员/白名单（取消勾选则完全独立隔离）'
+        + '</label>'
+        + '</div>'
+        + '<div class="row">'
+        + '<label class="field"><span>该账号默认角色（新会话生效）</span><select id="accDefaultRole">' + roleOpts + '</select></label>'
+        + '<label class="field"><span>该账号默认接入客户端</span><select id="accDefaultEngine">' + engOpts + '</select></label>'
+        + '<button id="accSaveMetaBtn" class="primary" type="button" style="margin-top:16px;">保存该账号设置</button>'
+        + '</div>'
+        + '<div class="row" style="background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.28);border-radius:8px;padding:8px 10px;">'
+        + '<strong style="font-size:12px;">🔑 免查 ID · 配对码收录到此账号：</strong>'
+        + '<select id="accPairPurpose" style="max-width:165px;">'
+        + '<option value="owner">设为专属管理员</option>'
+        + '<option value="allow_user">加入专属私聊白名单</option>'
+        + (accMeta.platform === 'qq' ? '<option value="allow_group">加入专属群聊白名单</option>' : '')
+        + '</select>'
+        + '<button id="accStartPairBtn" class="primary" type="button">生成 4 位配对码</button>'
+        + '<span id="accPairHint" style="font-size:12px;color:var(--muted);">生成后给该 Bot 发「配对 XXXX」即可自动收录</span>'
+        + '</div>'
+        + renderGlobalMigrate()
+        + '<details style="font-size:12px;color:var(--muted);"><summary style="cursor:pointer;user-select:none;">手动输入 ID 添加到当前账号</summary>'
+        + '<div class="row" style="margin-top:8px;">'
+        + '<select id="accAddField" style="max-width:190px;">'
+        + '<option value="owners">专属管理员（Owner）</option>'
+        + '<option value="allowUsers">专属私聊白名单</option>'
+        + (accMeta.platform === 'qq' ? '<option value="allowGroups">专属群聊白名单</option>' : '')
+        + '</select>'
+        + '<input id="accAddValue" type="text" placeholder="' + (accId === 'qq-onebot' ? '输入真实 QQ 号或 QQ 群号' : '输入平台唯一 ID / OpenID') + '" style="max-width:340px;" />'
+        + '<button id="accAddBtn" type="button">＋ 手动添加</button>'
+        + '</div></details>'
+        + '<div class="grid-2">'
+        + '<div class="card"><div style="font-size:12px;color:var(--muted);">专属管理员（Owner）</div><div class="chips">' + renderChipList('owners', pol.owners) + '</div></div>'
+        + '<div class="card"><div style="font-size:12px;color:var(--muted);">专属私聊白名单</div><div class="chips">' + renderChipList('allowUsers', pol.allowUsers) + '</div></div>'
+        + (accMeta.platform === 'qq' ? '<div class="card"><div style="font-size:12px;color:var(--muted);">专属群聊白名单</div><div class="chips">' + renderChipList('allowGroups', pol.allowGroups) + '</div></div>' : '')
+        + '</div>'
+        + '</div>';
     }
 
     async function saveConfigPatch(patch, okMsg) {
@@ -647,10 +1060,12 @@
         return;
       }
       const roleId = document.getElementById('pairRoleSelect').value || 'default';
+      const purpose = document.getElementById('pairPurposeSelect')?.value || 'owner';
+      const targetAccount = document.getElementById('wlAccountSelect')?.value || '__global__';
       const r = await fetch(API + '/pair/start', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ roleId }),
+        body: JSON.stringify({ roleId, purpose, targetAccount }),
       }).then((x) => x.json());
       if (r.ok) {
         toast('配对模式已开启，请在 2 分钟内向 Bot 发送「配对 ' + r.code + '」');
@@ -716,24 +1131,92 @@
       document.getElementById('qqSecret').value = '';
     });
 
-    document.getElementById('saveWxBtn').addEventListener('click', () => {
-      const enabled = document.getElementById('wxEnabled').checked;
-      const ack = document.getElementById('wxAckRisk').checked;
-      if (enabled && !ack) {
-        toast('请先勾选“我已明确了解上述风险并同意启用”');
-        return;
-      }
-      saveConfigPatch({
-        channels: {
-          wechatIlink: { enabled, acknowledgeRisk: ack },
-        },
-      }, '微信 iLink 通道配置已保存并热重载');
+    document.getElementById('testObBtn')?.addEventListener('click', async () => {
+      const r = await fetch(API + '/onebot/test', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          httpUrl: document.getElementById('obHttpUrl').value.trim(),
+          accessToken: document.getElementById('obToken').value.trim(),
+        }),
+      }).then((x) => x.json()).catch((e) => ({ ok: false, error: String(e) }));
+      toast(r.ok ? ('✅ OneBot 连通！已登录 QQ：' + r.userId + (r.nickname ? (' (' + r.nickname + ')') : '')) : ('❌ ' + (r.error || '连接失败')));
     });
 
-    document.getElementById('wxQrBtn').addEventListener('click', async () => {
-      const ack = document.getElementById('wxAckRisk').checked;
-      if (!ack) {
-        toast('请先勾选“我已明确了解上述风险并同意启用”');
+    document.getElementById('saveObBtn')?.addEventListener('click', () => {
+      const enabled = document.getElementById('obEnabled').checked;
+      const ack = document.getElementById('obAckRisk').checked;
+      if (enabled && !ack) {
+        toast('请先勾选“我已明确了解普通 QQ 属于非官方途径并自行承担风险”');
+        return;
+      }
+      const token = document.getElementById('obToken').value.trim();
+      saveConfigPatch({
+        channels: {
+          qqOneBot: {
+            enabled,
+            acknowledgeRisk: ack,
+            wsUrl: document.getElementById('obWsUrl').value.trim(),
+            httpUrl: document.getElementById('obHttpUrl').value.trim(),
+            webuiUrl: document.getElementById('obWebuiUrl').value.trim() || 'http://127.0.0.1:5099',
+            ...(token ? { accessToken: token } : {}),
+            groupRequireAt: document.getElementById('obGroupAt').checked,
+            messageFormat: document.getElementById('obMsgFormat').value === 'string' ? 'string' : 'array',
+            reportSelfMessage: document.getElementById('obReportSelf').checked,
+            reconnectMs: Number(document.getElementById('obReconnectMs').value || 5000),
+            apiTimeoutMs: Number(document.getElementById('obApiTimeoutMs').value || 15000),
+            heartbeatIntervalMs: Number(document.getElementById('obHeartbeatMs').value || 30000),
+          },
+        },
+      }, '普通 QQ (OneBot v11) 配置已保存并热重载');
+      document.getElementById('obToken').value = '';
+    });
+
+    function collectWxBotsFromDom() {
+      const items = [...document.querySelectorAll('#wxBotsList .wx-bot-item')];
+      return items.map((el, idx) => {
+        const id = el.getAttribute('data-wx-bot-id') || (idx === 0 ? 'default' : ('bot-' + (idx + 1)));
+        const name = el.querySelector('[data-wx-name]')?.value?.trim() || ('微信 Bot #' + (idx + 1));
+        const acknowledgeRisk = el.querySelector('[data-wx-ack]')?.checked === true;
+        const enabled = el.querySelector('[data-wx-en]')?.checked === true;
+        return { id, name, enabled, acknowledgeRisk, officialLevel: 'semi-official' };
+      });
+    }
+
+    document.getElementById('addWxBotBtn')?.addEventListener('click', () => {
+      const bots = collectWxBotsFromDom();
+      const nextNum = bots.length + 1;
+      const newId = 'wx-' + Date.now().toString(36).slice(-4);
+      bots.push({ id: newId, name: '微信 Bot #' + nextNum, enabled: false, acknowledgeRisk: false, officialLevel: 'semi-official' });
+      saveConfigPatch({ channels: { wechatBots: bots } }, '已新增微信 Bot #' + nextNum + '（勾选风险知情后即可独立扫码登录）');
+    });
+
+    document.getElementById('wxBotsList')?.addEventListener('click', async (e) => {
+      const saveBtn = e.target.closest('button[data-wx-save]');
+      if (saveBtn) {
+        const bots = collectWxBotsFromDom();
+        const bad = bots.find((b) => b.enabled && !b.acknowledgeRisk);
+        if (bad) {
+          toast('请先为「' + bad.name + '」勾选“同意半官方风险”');
+          return;
+        }
+        saveConfigPatch({ channels: { wechatBots: bots } }, '微信 Bot 列表已保存并热重载');
+        return;
+      }
+      const delBtn = e.target.closest('button[data-wx-del]');
+      if (delBtn) {
+        const delId = delBtn.getAttribute('data-wx-del');
+        const bots = collectWxBotsFromDom().filter((b) => b.id !== delId);
+        saveConfigPatch({ channels: { wechatBots: bots } }, '已移除微信 Bot：' + delId);
+        return;
+      }
+      const qrBtn = e.target.closest('button[data-wx-qr]');
+      if (!qrBtn) return;
+      const botId = qrBtn.getAttribute('data-wx-qr') || 'default';
+      const bots = collectWxBotsFromDom();
+      const target = bots.find((b) => b.id === botId);
+      if (!target || !target.acknowledgeRisk) {
+        toast('请先勾选“同意半官方风险”，再为该微信 Bot 获取扫码二维码');
         return;
       }
       const box = document.getElementById('wxQrBox');
@@ -741,7 +1224,7 @@
       const svgWrap = document.getElementById('wxQrSvgWrap');
       const link = document.getElementById('wxQrLink');
       box.classList.add('show');
-      msg.textContent = '正在向微信 iLink 申请登录二维码…';
+      msg.textContent = '正在为「' + target.name + '」向微信 iLink 申请登录二维码…';
       svgWrap.style.display = 'none';
       svgWrap.innerHTML = '';
       link.style.display = 'none';
@@ -749,8 +1232,8 @@
       const r = await fetch(API + '/wechat/qr', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ acknowledgeRisk: true }),
-      }).then((x) => x.json()).catch((e) => ({ ok: false, error: String(e) }));
+        body: JSON.stringify({ botId, botName: target.name, acknowledgeRisk: true }),
+      }).then((x) => x.json()).catch((err) => ({ ok: false, error: String(err) }));
 
       if (!r.ok) {
         msg.textContent = '❌ 获取二维码失败：' + (r.error || '未知错误');
@@ -767,7 +1250,7 @@
         link.textContent = '原始扫码链接（如无法扫图可查看）';
         link.style.display = 'inline';
       }
-      msg.textContent = '📱 请用手机微信扫一扫上方二维码（自动检测登录状态…）';
+      msg.textContent = '📱 请用手机微信扫一扫上方二维码登录「' + target.name + '」（自动检测登录状态…）';
       await loadAll();
 
       if (qrPollTimer) clearInterval(qrPollTimer);
@@ -780,27 +1263,14 @@
             const st = await fetch(API + '/wechat/qr/status', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ qrcode: qr.qrcode }),
+              body: JSON.stringify({ botId, qrcode: qr.qrcode }),
             }).then((x) => x.json()).catch(() => null);
             const s = st?.status || {};
             if (s.bot_token) {
               clearInterval(qrPollTimer);
               qrPollTimer = null;
-              msg.textContent = '✅ 微信扫码登录成功，已自动启动长轮询！现在可以点上方「开启快速配对」认主。';
-              function applyTheme(theme) {
-      const valid = ['amber', 'paper', 'pine'].includes(theme) ? theme : 'amber';
-      document.documentElement.setAttribute('data-theme', valid);
-      try { localStorage.setItem('memorycore_theme', valid); } catch {}
-      document.querySelectorAll('[data-theme-pick]').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-theme-pick') === valid);
-      });
-    }
-    applyTheme((() => { try { return localStorage.getItem('memorycore_theme') || 'amber'; } catch { return 'amber'; } })());
-    document.querySelectorAll('[data-theme-pick]').forEach((b) => {
-      b.addEventListener('click', () => applyTheme(b.getAttribute('data-theme-pick')));
-    });
-
-    loadAll();
+              msg.textContent = '✅ 「' + target.name + '」扫码登录成功，已自动启动长轮询！现在可以点上方「开启快速配对」认主。';
+              loadAll();
             } else if (s.status === 'scaned' || s.status === 'scanned') {
               msg.textContent = '📲 已扫码，请在手机微信上点击「确认登录」…';
             } else if (s.status === 'expired') {
@@ -840,6 +1310,133 @@
       document.getElementById('wlValue').value = '';
     });
 
+    function renderWizardGuide() {
+      const p = document.getElementById('wizardPlatformSelect')?.value || 'wechat';
+      const box = document.getElementById('wizardGuideBox');
+      if (!box) return;
+      if (p === 'wechat') {
+        box.innerHTML = '<strong>💚 微信接入步骤</strong>：1) 在下方「微信卡片」勾选同意半官方风险并点「扫码登录」（支持点击「＋ 添加微信 Bot」多开）；2) 点右侧「🔑 生成配对码」，在微信给 Bot 发 <code>配对 XXXX</code> 即可自动认主。';
+      } else if (p === 'qq-official') {
+        box.innerHTML = '<strong>🤖 QQ 官方机器人步骤</strong>：1) 在 q.qq.com 获取 AppID 与 AppSecret；2) 填入下方「QQ 官方卡片」→ 测试凭据 → 保存并启用；3) 点右侧「🔑 生成配对码」，在 QQ 私聊或群里 <code>@Bot 配对 XXXX</code> 自动收录。';
+      } else {
+        box.innerHTML = '<strong>💬 普通 QQ (OneBot / SnowLuma) 步骤</strong>：1) 先自行启动 SnowLuma 并开启 WS(3001) 与 HTTP(3000)；2) 在下方「普通 QQ 卡片」测试连通并启用；3) 点右侧「🔑 生成配对码」或在第 3 节直接填真实 QQ 号/群号。';
+      }
+    }
+    function syncWizardEngineUi() {
+      const eng = document.getElementById('wizardEngineSelect')?.value || 'dsh';
+      const probeBtn = document.getElementById('probeDshBtn');
+      if (probeBtn) probeBtn.style.display = eng === 'dsh' ? 'inline-block' : 'none';
+    }
+    document.getElementById('wizardEngineSelect')?.addEventListener('change', syncWizardEngineUi);
+    syncWizardEngineUi();
+    document.getElementById('wizardPlatformSelect')?.addEventListener('change', renderWizardGuide);
+    renderWizardGuide();
+    document.getElementById('wizardApplyEngineBtn')?.addEventListener('click', () => {
+      const mode = document.getElementById('wizardEngineSelect')?.value || 'dsh';
+      document.getElementById('backendMode').value = mode;
+      saveConfigPatch({ backend: { mode } }, '已将全局默认执行引擎切换为：' + mode);
+    });
+
+    document.getElementById('wlAccountSelect')?.addEventListener('change', renderWhitelist);
+
+    function mutateAccountPolicy(accId, mutator, msg) {
+      const nextPolicies = JSON.parse(JSON.stringify(currentCfg.accountPolicies || {}));
+      const cur = {
+        owners: [],
+        allowUsers: [],
+        allowGroups: [],
+        defaultRoleId: 'default',
+        defaultClientEngine: '',
+        inheritGlobal: true,
+        ...(nextPolicies[accId] || {}),
+      };
+      mutator(cur);
+      nextPolicies[accId] = cur;
+      return saveConfigPatch({ accountPolicies: nextPolicies }, msg || ('账号 ' + accId + ' 设置已保存并立即生效'));
+    }
+
+    document.getElementById('wlAccountPanel')?.addEventListener('click', (e) => {
+      const accId = document.getElementById('wlAccountSelect')?.value;
+      if (!accId || accId === '__global__') return;
+      if (e.target.closest('#accSaveMetaBtn')) {
+        const inheritGlobal = document.getElementById('accInheritGlobal')?.checked !== false;
+        const defaultRoleId = document.getElementById('accDefaultRole')?.value || 'default';
+        const defaultClientEngine = document.getElementById('accDefaultEngine')?.value || '';
+        mutateAccountPolicy(accId, (pol) => {
+          pol.inheritGlobal = inheritGlobal;
+          pol.defaultRoleId = defaultRoleId;
+          pol.defaultClientEngine = defaultClientEngine;
+        });
+        return;
+      }
+      if (e.target.closest('#accAddBtn')) {
+        const field = document.getElementById('accAddField')?.value;
+        const val = document.getElementById('accAddValue')?.value?.trim();
+        if (!field || !val) return;
+        mutateAccountPolicy(accId, (pol) => {
+          if (!Array.isArray(pol[field])) pol[field] = [];
+          if (!pol[field].includes(val)) pol[field].push(val);
+        });
+        return;
+      }
+      if (e.target.closest('#accStartPairBtn')) {
+        const purpose = document.getElementById('accPairPurpose')?.value || 'owner';
+        const roleId = document.getElementById('accDefaultRole')?.value || 'default';
+        fetch(API + '/pair/start', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ targetAccount: accId, purpose, roleId }),
+        }).then((r) => r.json()).then((d) => {
+          if (d?.ok) {
+            const hint = document.getElementById('accPairHint');
+            if (hint) hint.innerHTML = '🟢 配对码：<strong style="color:var(--accent);font-size:14px;">' + esc(d.code) + '</strong>（2 分钟内给该 Bot 发 <code>配对 ' + esc(d.code) + '</code> 自动收录）';
+            toast('已为 ' + accId + ' 生成配对码：' + d.code);
+            loadAll();
+          }
+        });
+        return;
+      }
+      const copyBtn = e.target.closest('button[data-acc-copy]');
+      if (copyBtn) {
+        const [aId, field, id] = copyBtn.getAttribute('data-acc-copy').split('|');
+        mutateAccountPolicy(aId, (pol) => {
+          if (!Array.isArray(pol[field])) pol[field] = [];
+          if (!pol[field].includes(id)) pol[field].push(id);
+        }, '已复制到账号 ' + aId);
+        return;
+      }
+      const moveBtn = e.target.closest('button[data-acc-move]');
+      if (moveBtn) {
+        const [aId, plat, field, id] = moveBtn.getAttribute('data-acc-move').split('|');
+        const nextPolicies = JSON.parse(JSON.stringify(currentCfg.accountPolicies || {}));
+        const cur = {
+          owners: [], allowUsers: [], allowGroups: [], defaultRoleId: 'default', defaultClientEngine: '', inheritGlobal: true,
+          ...(nextPolicies[aId] || {}),
+        };
+        if (!cur[field].includes(id)) cur[field].push(id);
+        nextPolicies[aId] = cur;
+        const owners = { qq: [...(currentCfg.owners?.qq || [])], wechat: [...(currentCfg.owners?.wechat || [])] };
+        const allow = {
+          qq: { users: [...(currentCfg.allow?.qq?.users || [])], groups: [...(currentCfg.allow?.qq?.groups || [])] },
+          wechat: { users: [...(currentCfg.allow?.wechat?.users || [])] },
+        };
+        if (field === 'owners') owners[plat] = (owners[plat] || []).filter((x) => x !== id);
+        if (field === 'allowUsers') allow[plat].users = (allow[plat].users || []).filter((x) => x !== id);
+        if (field === 'allowGroups' && plat === 'qq') allow.qq.groups = (allow.qq.groups || []).filter((x) => x !== id);
+        saveConfigPatch({ owners, allow, accountPolicies: nextPolicies }, '已从全局移动到账号 ' + aId);
+        return;
+      }
+      const delBtn = e.target.closest('button[data-acc-del]');
+      if (delBtn) {
+        const [aId, field, id] = delBtn.getAttribute('data-acc-del').split('|');
+        mutateAccountPolicy(aId, (pol) => {
+          if (Array.isArray(pol[field])) {
+            pol[field] = pol[field].filter((x) => x !== id);
+          }
+        });
+      }
+    });
+
     document.getElementById('wlGroups').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-del-wl]');
       if (!btn) return;
@@ -849,6 +1446,21 @@
         if (idx >= 0) arr.splice(idx, 1);
       });
     });
+
+    document.getElementById('auditPlatformFilter')?.addEventListener('change', () => {
+      const s = document.getElementById('auditSessionFilter');
+      if (s) s.value = 'all';
+      renderAuditLogs();
+    });
+    document.getElementById('auditSessionFilter')?.addEventListener('change', renderAuditLogs);
+    const exactTimeToggle = document.getElementById('auditExactTimeToggle');
+    if (exactTimeToggle) {
+      exactTimeToggle.checked = localStorage.getItem('im_audit_exact_time') === '1';
+      exactTimeToggle.addEventListener('change', () => {
+        localStorage.setItem('im_audit_exact_time', exactTimeToggle.checked ? '1' : '0');
+        renderAuditLogs();
+      });
+    }
 
     const showIdToggle = document.getElementById('showSessionIdToggle');
     if (showIdToggle) {

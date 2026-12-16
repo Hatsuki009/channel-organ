@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createImGateway } from '../src/gateway.mjs';
 import { createQqOfficialAdapter } from '../src/adapters/qq-official.mjs';
+import { createQqOneBotAdapter } from '../src/adapters/qq-onebot.mjs';
 import { createWechatIlinkAdapter } from '../src/adapters/wechat-ilink.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,8 +60,8 @@ export async function main() {
           clientSecret,
           sandbox: Boolean(qCfg.sandbox),
           mode: qCfg.mode === 'webhook' ? 'webhook' : 'ws',
-          isOwner: (id) => gateway.sessions.isOwner('qq', id),
-          onEnvelope: (env) => gateway.handleEnvelope(env, (ctx, text) => qq.sendReply(ctx, text)).then(() => undefined),
+          isOwner: (id) => gateway.sessions.isOwner('qq', id, 'qq-official'),
+          onEnvelope: (env) => gateway.handleEnvelope(/** @type {any} */ ({ ...env, adapterId: 'qq-official' }), (ctx, text) => qq.sendReply(ctx, text)).then(() => undefined),
         });
         gateway.registerAdapter(qq);
         try {
@@ -71,28 +72,66 @@ export async function main() {
       }
     }
 
-    // 2. 微信 iLink Bot（半官方，必须 acknowledgeRisk === true）
-    const prevWx = gateway.adapters.get('wechat-ilink');
-    if (prevWx) {
-      prevWx.stop();
-      gateway.adapters.delete('wechat-ilink');
+    // 2. 普通 QQ（OneBot v11 / SnowLuma，非官方途径，必须 acknowledgeRisk === true）
+    const prevOb = gateway.adapters.get('qq-onebot');
+    if (prevOb) {
+      prevOb.stop();
+      gateway.adapters.delete('qq-onebot');
     }
-    const wCfg = nextCfg.channels?.wechatIlink;
-    if (wCfg?.enabled) {
-      if (wCfg.acknowledgeRisk !== true) {
-        console.warn('[im-gateway] wechat-ilink 属于半官方受限通道，未勾选 acknowledgeRisk 拒绝启用。');
+    const obCfg = nextCfg.channels?.qqOneBot;
+    if (obCfg?.enabled) {
+      if (obCfg.acknowledgeRisk !== true) {
+        console.warn('[channel-organ] qq-onebot 属于非官方途径，未勾选 acknowledgeRisk 拒绝启用。');
       } else {
-        const wx = createWechatIlinkAdapter({
+        const ob = createQqOneBotAdapter({
           acknowledgeRisk: true,
-          baseUrl: wCfg.baseUrl,
-          pollTimeoutMs: wCfg.pollTimeoutMs,
-          stateDir,
-          isOwner: (id) => gateway.sessions.isOwner('wechat', id),
-          onEnvelope: (env) => gateway.handleEnvelope(env, (ctx, text) => wx.sendReply(ctx, text)).then(() => undefined),
+          wsUrl: obCfg.wsUrl || 'ws://127.0.0.1:3001',
+          httpUrl: obCfg.httpUrl || 'http://127.0.0.1:3000',
+          accessToken: obCfg.accessToken || '',
+          groupRequireAt: obCfg.groupRequireAt !== false,
+          messageFormat: obCfg.messageFormat === 'string' ? 'string' : 'array',
+          reportSelfMessage: obCfg.reportSelfMessage === true,
+          reconnectMs: Number(obCfg.reconnectMs ?? 5000),
+          apiTimeoutMs: Number(obCfg.apiTimeoutMs ?? 15000),
+          heartbeatIntervalMs: Number(obCfg.heartbeatIntervalMs ?? 30000),
+          isOwner: (id) => gateway.sessions.isOwner('qq', id, 'qq-onebot'),
+          onEnvelope: (env) => gateway.handleEnvelope(/** @type {any} */ ({ ...env, adapterId: 'qq-onebot' }), (ctx, text) => ob.sendReply(ctx, text)).then(() => undefined),
         });
-        gateway.registerAdapter(wx);
-        wx.start();
+        gateway.registerAdapter(ob);
+        ob.start();
       }
+    }
+
+    // 3. 微信 iLink Bot（支持多实例并发挂载；半官方，必须 acknowledgeRisk === true）
+    for (const [key, inst] of [...gateway.adapters.entries()]) {
+      if (key === 'wechat-ilink' || key.startsWith('wechat-ilink:')) {
+        inst.stop();
+        gateway.adapters.delete(key);
+      }
+    }
+    const wxList = Array.isArray(nextCfg.channels?.wechatBots) && nextCfg.channels.wechatBots.length > 0
+      ? nextCfg.channels.wechatBots
+      : (nextCfg.channels?.wechatIlink ? [{ id: 'default', name: '微信 Bot #1', ...nextCfg.channels.wechatIlink }] : []);
+
+    for (const wCfg of wxList) {
+      if (!wCfg?.enabled) continue;
+      if (wCfg.acknowledgeRisk !== true) {
+        console.warn(`[im-gateway] 微信 Bot (${wCfg.id || 'default'}) 属于半官方受限通道，未勾选 acknowledgeRisk 拒绝启用。`);
+        continue;
+      }
+      const wxAdapterId = (!wCfg.id || wCfg.id === 'default') ? 'wechat-ilink' : `wechat-ilink:${wCfg.id}`;
+      const wx = createWechatIlinkAdapter({
+        botId: wCfg.id || 'default',
+        botName: wCfg.name || '',
+        acknowledgeRisk: true,
+        baseUrl: wCfg.baseUrl,
+        pollTimeoutMs: wCfg.pollTimeoutMs,
+        stateDir,
+        isOwner: (id) => gateway.sessions.isOwner('wechat', id, wxAdapterId),
+        onEnvelope: (env) => gateway.handleEnvelope(/** @type {any} */ ({ ...env, adapterId: wxAdapterId }), (ctx, text) => wx.sendReply(ctx, text)).then(() => undefined),
+      });
+      gateway.registerAdapter(wx);
+      wx.start();
     }
   }
 

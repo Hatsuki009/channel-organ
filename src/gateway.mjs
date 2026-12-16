@@ -160,6 +160,7 @@ export function createImGateway(opts) {
     stateDir: opts.stateDir,
     owners: opts.owners,
     allow: opts.allow,
+    accountPolicies: runtimeConfig.accountPolicies,
   });
 
   /** @type {Map<string, any>} */
@@ -167,11 +168,40 @@ export function createImGateway(opts) {
   /** @type {Map<string, string>} key = `${platform}:${channelId}` -> pending taskId */
   const pendingConfirmTasks = new Map();
 
-  // Tobs 风格 2 分钟快速配对认主状态（解决 QQ OpenID / 微信 ID 难以手动获取的痛点）
-  /** @type {{ active: boolean, code: string, roleId: string, expiresAt: number, paired: Array<{ platform: string, channelId: string, senderId: string, channelType: string, at: string }> }} */
-  let pairingState = { active: false, code: '', roleId: 'default', expiresAt: 0, paired: [] };
+  // Tobs 风格 2 分钟快速配对认主/收录白名单状态（支持按目标 Bot 账号与用途 owner / allow_user / allow_group 自动收录）
+  /** @type {{ active: boolean, code: string, roleId: string, targetAccount: string, purpose: 'owner' | 'allow_user' | 'allow_group', expiresAt: number, paired: Array<{ platform: string, channelId: string, senderId: string, channelType: string, targetAccount: string, purpose: string, at: string }> }} */
+  let pairingState = { active: false, code: '', roleId: 'default', targetAccount: '__global__', purpose: 'owner', expiresAt: 0, paired: [] };
   /** @type {Array<{ platform: string, channelType: 'dm' | 'group', channelId: string, senderId: string, textPreview: string, at: string }>} */
   const recentUnpaired = [];
+
+  /**
+   * 归一化多微信 Bot 配置列表（向后兼容旧版单 wechatIlink 配置）。
+   * @param {Record<string, any> | undefined} channels
+   */
+  function normalizeWechatBots(channels) {
+    const rawList = Array.isArray(channels?.wechatBots) ? channels.wechatBots : null;
+    if (rawList && rawList.length > 0) {
+      return rawList.map((b, idx) => ({
+        id: String(b?.id || (idx === 0 ? 'default' : `bot-${idx + 1}`)).trim() || `bot-${idx + 1}`,
+        name: String(b?.name || (idx === 0 ? '微信 Bot #1' : `微信 Bot #${idx + 1}`)).trim(),
+        enabled: Boolean(b?.enabled),
+        officialLevel: 'semi-official',
+        acknowledgeRisk: Boolean(b?.acknowledgeRisk),
+        baseUrl: String(b?.baseUrl || 'https://ilinkai.weixin.qq.com'),
+        pollTimeoutMs: Number(b?.pollTimeoutMs || 35000),
+      }));
+    }
+    const wx = channels?.wechatIlink || {};
+    return [{
+      id: 'default',
+      name: String(wx.name || '微信 Bot #1'),
+      enabled: Boolean(wx.enabled),
+      officialLevel: 'semi-official',
+      acknowledgeRisk: Boolean(wx.acknowledgeRisk),
+      baseUrl: String(wx.baseUrl || 'https://ilinkai.weixin.qq.com'),
+      pollTimeoutMs: Number(wx.pollTimeoutMs || 35000),
+    }];
+  }
 
   function routerHeaders() {
     /** @type {Record<string, string>} */
@@ -195,48 +225,89 @@ export function createImGateway(opts) {
    * @param {(replyContext: import('./envelope.mjs').ReplyContext, text: string) => Promise<any>} sendReply
    */
   async function handleEnvelope(env, sendReply) {
-    const isOwner = env.isOwner || sessions.isOwner(env.platform, env.senderId);
-    const enriched = { ...env, isOwner };
+    const adapterId = /** @type {any} */ (env).adapterId || '';
+    const isOwner = env.isOwner || sessions.isOwner(env.platform, env.senderId, adapterId);
+    const enriched = { ...env, isOwner, ...(adapterId ? { adapterId } : {}) };
+
+    // 优先检查 Tobs 风格快速配对码（支持「配对 1234」、「pair 1234」或直接发 4 位纯数字「1234」；已放行账号也可借此把群或特定账号加入专属列表）
+    const pairMatch = /^(?:(?:配对|绑定|pair|bind)\s+)?#?(\d{4,6})$/i.exec(enriched.text.trim());
+    if (pairingState.active && Date.now() <= pairingState.expiresAt && pairMatch && pairMatch[1] === pairingState.code) {
+      const targetAcc = pairingState.targetAccount && pairingState.targetAccount !== '__global__'
+        ? pairingState.targetAccount
+        : (adapterId && pairingState.targetAccount === '__auto__' ? adapterId : '__global__');
+      const purpose = pairingState.purpose || 'owner';
+      const wl = sessions.getWhitelist();
+      const targetId = purpose === 'allow_group' ? enriched.channelId : enriched.senderId;
+
+      if (targetAcc !== '__global__') {
+        const policies = sessions.getAccountPolicies();
+        const cur = policies[targetAcc] || {
+          owners: [],
+          allowUsers: [],
+          allowGroups: [],
+          defaultRoleId: pairingState.roleId || 'default',
+          defaultClientEngine: '',
+          inheritGlobal: true,
+        };
+        if (purpose === 'owner') {
+          if (!cur.owners.includes(targetId)) cur.owners.push(targetId);
+        } else if (purpose === 'allow_group') {
+          if (!cur.allowGroups.includes(targetId)) cur.allowGroups.push(targetId);
+        } else {
+          if (!cur.allowUsers.includes(targetId)) cur.allowUsers.push(targetId);
+        }
+        policies[targetAcc] = cur;
+        sessions.updateWhitelist({ accountPolicies: policies });
+        runtimeConfig.accountPolicies = sessions.getAccountPolicies();
+      } else {
+        if (purpose === 'owner') {
+          if (enriched.platform === 'qq' && !wl.owners.qq.includes(targetId)) wl.owners.qq.push(targetId);
+          if (enriched.platform === 'wechat' && !wl.owners.wechat.includes(targetId)) wl.owners.wechat.push(targetId);
+          sessions.updateWhitelist({ owners: wl.owners });
+          runtimeConfig.owners = sessions.getWhitelist().owners;
+        } else if (purpose === 'allow_group') {
+          if (enriched.platform === 'qq' && !wl.allow.qq.groups.includes(targetId)) wl.allow.qq.groups.push(targetId);
+          sessions.updateWhitelist({ allow: wl.allow });
+          runtimeConfig.allow = sessions.getWhitelist().allow;
+        } else {
+          if (enriched.platform === 'qq' && !wl.allow.qq.users.includes(targetId)) wl.allow.qq.users.push(targetId);
+          if (enriched.platform === 'wechat' && !wl.allow.wechat.users.includes(targetId)) wl.allow.wechat.users.push(targetId);
+          sessions.updateWhitelist({ allow: wl.allow });
+          runtimeConfig.allow = sessions.getWhitelist().allow;
+        }
+      }
+      if (configPath) writeJsonAtomic(configPath, runtimeConfig);
+      const bound = sessions.switchRole({ ...enriched, isOwner: purpose === 'owner' || enriched.isOwner }, pairingState.roleId || 'default');
+      pairingState.paired.push({
+        platform: enriched.platform,
+        channelId: enriched.channelId,
+        senderId: enriched.senderId,
+        channelType: enriched.channelType,
+        targetAccount: targetAcc,
+        purpose,
+        at: new Date().toISOString(),
+      });
+      pairingState.active = false;
+      const purposeLabel = purpose === 'owner' ? '管理员（Owner）' : (purpose === 'allow_group' ? '群聊白名单' : '私聊白名单');
+      const scopeLabel = targetAcc === '__global__' ? '全局默认' : `账号 ${targetAcc}`;
+      await sendReply(
+        enriched.replyContext,
+        `✅ 快速配对成功！\n已收录至【${scopeLabel}】的${purposeLabel}\n识别 ID：${targetId}\n绑定角色：${bound.activeRoleId}\n共享事实：${bound.shareFacts ? '开启' : '关闭'}`,
+      );
+      sessions.recordAudit({
+        platform: enriched.platform,
+        channelType: enriched.channelType,
+        channelId: enriched.channelId,
+        senderId: enriched.senderId,
+        roleId: bound.activeRoleId,
+        shareFacts: bound.shareFacts,
+        action: `pair:${purpose}`,
+        summary: `通过配对码收录至 ${scopeLabel}（${purposeLabel}）`,
+      });
+      return { handled: true, paired: true, binding: bound };
+    }
 
     if (!sessions.isAllowed(enriched)) {
-      // 检查 Tobs 风格快速配对码（支持「配对 1234」、「pair 1234」或直接发 4 位纯数字「1234」）
-      const pairMatch = /^(?:(?:配对|绑定|pair|bind)\s+)?#?(\d{4,6})$/i.exec(enriched.text.trim());
-      if (pairingState.active && Date.now() <= pairingState.expiresAt && pairMatch && pairMatch[1] === pairingState.code) {
-        const wl = sessions.getWhitelist();
-        if (enriched.platform === 'qq') {
-          if (!wl.owners.qq.includes(enriched.senderId)) wl.owners.qq.push(enriched.senderId);
-        } else if (enriched.platform === 'wechat') {
-          if (!wl.owners.wechat.includes(enriched.senderId)) wl.owners.wechat.push(enriched.senderId);
-        }
-        sessions.updateWhitelist({ owners: wl.owners });
-        runtimeConfig.owners = sessions.getWhitelist().owners;
-        if (configPath) writeJsonAtomic(configPath, runtimeConfig);
-        const bound = sessions.switchRole({ ...enriched, isOwner: true }, pairingState.roleId || 'default');
-        pairingState.paired.push({
-          platform: enriched.platform,
-          channelId: enriched.channelId,
-          senderId: enriched.senderId,
-          channelType: enriched.channelType,
-          at: new Date().toISOString(),
-        });
-        pairingState.active = false;
-        await sendReply(
-          enriched.replyContext,
-          `✅ 快速配对成功！\n已将你的账号设为管理员（Owner）\n绑定角色：${bound.activeRoleId}\n共享事实：${bound.shareFacts ? '开启' : '关闭'}\n现在可以直接发消息对话或调用 DSH 能力。`,
-        );
-        sessions.recordAudit({
-          platform: enriched.platform,
-          channelType: enriched.channelType,
-          channelId: enriched.channelId,
-          senderId: enriched.senderId,
-          roleId: bound.activeRoleId,
-          shareFacts: bound.shareFacts,
-          action: 'pair:owner',
-          summary: '通过快速配对码完成 Owner 认主绑定',
-        });
-        return { handled: true, paired: true, binding: bound };
-      }
-
       // 记录最近被拦截的陌生入站 ID，便于用户在控制台一键认领
       const existIdx = recentUnpaired.findIndex((x) => x.platform === enriched.platform && x.senderId === enriched.senderId && x.channelId === enriched.channelId);
       if (existIdx >= 0) recentUnpaired.splice(existIdx, 1);
@@ -886,6 +957,7 @@ export function createImGateway(opts) {
 
         if (req.method === 'GET' && url.pathname === '/api/v1/im/config') {
           const qq = runtimeConfig.channels?.qqOfficial || {};
+          const ob = runtimeConfig.channels?.qqOneBot || {};
           const wx = runtimeConfig.channels?.wechatIlink || {};
           const envSecret = process.env[qq.clientSecretEnv || 'QQ_BOT_CLIENT_SECRET'] || '';
           const envAppId = process.env[qq.appIdEnv || 'QQ_BOT_APP_ID'] || '';
@@ -897,6 +969,7 @@ export function createImGateway(opts) {
               dshStatus: dshEngine.getStatus(),
               owners: sessions.getWhitelist().owners,
               allow: sessions.getWhitelist().allow,
+              accountPolicies: sessions.getAccountPolicies(),
               channels: {
                 qqOfficial: {
                   enabled: Boolean(qq.enabled),
@@ -906,6 +979,21 @@ export function createImGateway(opts) {
                   appId: String(qq.appId || envAppId || ''),
                   hasClientSecret: Boolean(qq.clientSecret || envSecret),
                 },
+                qqOneBot: {
+                  enabled: Boolean(ob.enabled),
+                  officialLevel: 'unofficial',
+                  acknowledgeRisk: Boolean(ob.acknowledgeRisk),
+                  wsUrl: String(ob.wsUrl || 'ws://127.0.0.1:3001'),
+                  httpUrl: String(ob.httpUrl || 'http://127.0.0.1:3000'),
+                  webuiUrl: String(ob.webuiUrl || 'http://127.0.0.1:5099'),
+                  hasAccessToken: Boolean(ob.accessToken),
+                  groupRequireAt: ob.groupRequireAt !== false,
+                  messageFormat: ob.messageFormat === 'string' ? 'string' : 'array',
+                  reportSelfMessage: ob.reportSelfMessage === true,
+                  reconnectMs: Number(ob.reconnectMs ?? 5000),
+                  apiTimeoutMs: Number(ob.apiTimeoutMs ?? 15000),
+                  heartbeatIntervalMs: Number(ob.heartbeatIntervalMs ?? 30000),
+                },
                 wechatIlink: {
                   enabled: Boolean(wx.enabled),
                   officialLevel: 'semi-official',
@@ -913,6 +1001,7 @@ export function createImGateway(opts) {
                   baseUrl: String(wx.baseUrl || 'https://ilinkai.weixin.qq.com'),
                   pollTimeoutMs: Number(wx.pollTimeoutMs || 35000),
                 },
+                wechatBots: normalizeWechatBots(runtimeConfig.channels),
               },
             },
           });
@@ -952,11 +1041,16 @@ export function createImGateway(opts) {
             }
             runtimeConfig.backend = { mode: backendMode, dshBaseUrl, ownerPreset, nonOwnerPreset, workspaceCwd, openaiBaseUrl, model: defaultModel, routerUrl };
           }
-          if (patch.owners || patch.allow) {
-            sessions.updateWhitelist({ owners: patch.owners, allow: patch.allow });
+          if (patch.owners || patch.allow || patch.accountPolicies) {
+            sessions.updateWhitelist({
+              owners: patch.owners,
+              allow: patch.allow,
+              accountPolicies: patch.accountPolicies,
+            });
             const wl = sessions.getWhitelist();
             runtimeConfig.owners = wl.owners;
             runtimeConfig.allow = wl.allow;
+            runtimeConfig.accountPolicies = wl.accountPolicies;
           }
           if (patch.channels && typeof patch.channels === 'object') {
             runtimeConfig.channels = runtimeConfig.channels || {};
@@ -969,9 +1063,45 @@ export function createImGateway(opts) {
               }
               runtimeConfig.channels.qqOfficial = nextQq;
             }
+            if (patch.channels.qqOneBot && typeof patch.channels.qqOneBot === 'object') {
+              const prevOb = runtimeConfig.channels.qqOneBot || {};
+              const nextOb = { ...prevOb, ...patch.channels.qqOneBot };
+              if (!patch.channels.qqOneBot.accessToken) {
+                nextOb.accessToken = prevOb.accessToken || '';
+              }
+              runtimeConfig.channels.qqOneBot = nextOb;
+            }
             if (patch.channels.wechatIlink && typeof patch.channels.wechatIlink === 'object') {
               const prevWx = runtimeConfig.channels.wechatIlink || {};
               runtimeConfig.channels.wechatIlink = { ...prevWx, ...patch.channels.wechatIlink };
+              if (Array.isArray(runtimeConfig.channels.wechatBots)) {
+                const def = runtimeConfig.channels.wechatBots.find((/** @type {any} */ b) => b.id === 'default');
+                if (def) Object.assign(def, patch.channels.wechatIlink);
+              }
+            }
+            if (Array.isArray(patch.channels.wechatBots)) {
+              const cleaned = patch.channels.wechatBots
+                .filter((/** @type {any} */ b) => b && typeof b === 'object')
+                .map((/** @type {any} */ b, /** @type {number} */ idx) => ({
+                  id: String(b.id || (idx === 0 ? 'default' : `bot-${idx + 1}`)).trim().replace(/[^a-zA-Z0-9_-]/g, '') || `bot-${idx + 1}`,
+                  name: String(b.name || `微信 Bot #${idx + 1}`).trim() || `微信 Bot #${idx + 1}`,
+                  enabled: Boolean(b.enabled),
+                  officialLevel: 'semi-official',
+                  acknowledgeRisk: Boolean(b.acknowledgeRisk),
+                  baseUrl: String(b.baseUrl || 'https://ilinkai.weixin.qq.com'),
+                  pollTimeoutMs: Number(b.pollTimeoutMs || 35000),
+                }));
+              runtimeConfig.channels.wechatBots = cleaned.length ? cleaned : normalizeWechatBots({});
+              const def = runtimeConfig.channels.wechatBots.find((/** @type {any} */ b) => b.id === 'default') || runtimeConfig.channels.wechatBots[0];
+              if (def) {
+                runtimeConfig.channels.wechatIlink = {
+                  enabled: def.enabled,
+                  officialLevel: 'semi-official',
+                  acknowledgeRisk: def.acknowledgeRisk,
+                  baseUrl: def.baseUrl,
+                  pollTimeoutMs: def.pollTimeoutMs,
+                };
+              }
             }
           }
           if (configPath) {
@@ -1001,6 +1131,37 @@ export function createImGateway(opts) {
             if (configPath) writeJsonAtomic(configPath, runtimeConfig);
           }
           sendJson(res, 200, { ok: true, ...info });
+          return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/v1/im/onebot/test') {
+          const raw = await readRawBody(req);
+          /** @type {Record<string, any>} */
+          const body = JSON.parse(raw.toString('utf8') || '{}');
+          const obCfg = runtimeConfig.channels?.qqOneBot || {};
+          const httpUrl = trimSlash(String(body.httpUrl || obCfg.httpUrl || 'http://127.0.0.1:3000'));
+          const token = String(body.accessToken || obCfg.accessToken || '').trim();
+          try {
+            /** @type {Record<string, string>} */
+            const h = { 'content-type': 'application/json' };
+            if (token) h.authorization = `Bearer ${token}`;
+            const r = await fetchFn(`${httpUrl}/get_login_info`, {
+              method: 'POST',
+              headers: h,
+              body: '{}',
+              signal: AbortSignal.timeout(3000),
+            });
+            /** @type {Record<string, any>} */
+            const data = await r.json().catch(() => ({}));
+            const d = data?.data || data;
+            if (r.ok && d?.user_id) {
+              sendJson(res, 200, { ok: true, userId: String(d.user_id), nickname: String(d.nickname || '') });
+            } else {
+              sendJson(res, 400, { ok: false, error: `OneBot HTTP 返回异常（HTTP ${r.status}）` });
+            }
+          } catch (err) {
+            sendJson(res, 502, { ok: false, error: err instanceof Error ? err.message : String(err) });
+          }
           return;
         }
 
@@ -1040,14 +1201,25 @@ export function createImGateway(opts) {
           const body = JSON.parse(raw.toString('utf8') || '{}');
           const code = String(Math.floor(1000 + Math.random() * 9000));
           const ttlMs = Math.max(30_000, Math.min(600_000, Number(body.ttlMs ?? 120_000)));
+          const purpose = body.purpose === 'allow_user' || body.purpose === 'allow_group' ? body.purpose : 'owner';
+          const targetAccount = String(body.targetAccount || '__global__').trim() || '__global__';
           pairingState = {
             active: true,
             code,
             roleId: String(body.roleId || 'default').trim() || 'default',
+            targetAccount,
+            purpose,
             expiresAt: Date.now() + ttlMs,
             paired: [],
           };
-          sendJson(res, 200, { ok: true, code, roleId: pairingState.roleId, expiresAt: new Date(pairingState.expiresAt).toISOString() });
+          sendJson(res, 200, {
+            ok: true,
+            code,
+            roleId: pairingState.roleId,
+            targetAccount,
+            purpose,
+            expiresAt: new Date(pairingState.expiresAt).toISOString(),
+          });
           return;
         }
 
@@ -1065,6 +1237,8 @@ export function createImGateway(opts) {
               active: pairActive,
               code: pairActive ? pairingState.code : '',
               roleId: pairingState.roleId,
+              targetAccount: pairingState.targetAccount,
+              purpose: pairingState.purpose,
               expiresAt: pairActive ? new Date(pairingState.expiresAt).toISOString() : '',
               paired: pairingState.paired,
             },
@@ -1113,49 +1287,73 @@ export function createImGateway(opts) {
           const raw = await readRawBody(req);
           /** @type {Record<string, any>} */
           const body = JSON.parse(raw.toString('utf8') || '{}');
-          let wx = adapters.get('wechat-ilink');
+          const botId = String(body.botId || 'default').trim() || 'default';
+          const adapterKey = botId === 'default' ? 'wechat-ilink' : `wechat-ilink:${botId}`;
+          let wx = adapters.get(adapterKey);
           if (!wx) {
-            const ack = body.acknowledgeRisk === true || runtimeConfig.channels?.wechatIlink?.acknowledgeRisk === true;
+            const bots = normalizeWechatBots(runtimeConfig.channels);
+            let target = bots.find((b) => b.id === botId);
+            const ack = body.acknowledgeRisk === true || target?.acknowledgeRisk === true || (botId === 'default' && runtimeConfig.channels?.wechatIlink?.acknowledgeRisk === true);
             if (!ack) {
               sendJson(res, 400, { ok: false, error: '请先勾选“我已明确了解半官方风险并同意启用”，再获取扫码二维码' });
               return;
             }
+            if (!target) {
+              target = {
+                id: botId,
+                name: String(body.botName || `微信 Bot (${botId})`),
+                enabled: true,
+                officialLevel: 'semi-official',
+                acknowledgeRisk: true,
+                baseUrl: 'https://ilinkai.weixin.qq.com',
+                pollTimeoutMs: 35000,
+              };
+              bots.push(target);
+            } else {
+              target.enabled = true;
+              target.acknowledgeRisk = true;
+            }
             runtimeConfig.channels = runtimeConfig.channels || {};
-            runtimeConfig.channels.wechatIlink = {
-              ...(runtimeConfig.channels.wechatIlink || {}),
-              enabled: true,
-              officialLevel: 'semi-official',
-              acknowledgeRisk: true,
-            };
+            runtimeConfig.channels.wechatBots = bots;
+            if (botId === 'default') {
+              runtimeConfig.channels.wechatIlink = {
+                ...(runtimeConfig.channels.wechatIlink || {}),
+                enabled: true,
+                officialLevel: 'semi-official',
+                acknowledgeRisk: true,
+              };
+            }
             if (configPath) writeJsonAtomic(configPath, runtimeConfig);
             if (typeof opts.onReconcileChannels === 'function') {
               await Promise.resolve(opts.onReconcileChannels(runtimeConfig));
             }
-            wx = adapters.get('wechat-ilink');
+            wx = adapters.get(adapterKey);
           }
           if (!wx) {
-            sendJson(res, 500, { ok: false, error: 'wechat-ilink 适配器初始化失败' });
+            sendJson(res, 500, { ok: false, error: `${adapterKey} 适配器初始化失败` });
             return;
           }
           const qr = await wx.requestQrCode();
-          sendJson(res, 200, { ok: true, qr });
+          sendJson(res, 200, { ok: true, botId, adapter: adapterKey, qr });
           return;
         }
 
         if (req.method === 'POST' && url.pathname === '/api/v1/im/wechat/qr/status') {
-          const wx = adapters.get('wechat-ilink');
-          if (!wx) {
-            sendJson(res, 404, { ok: false, error: 'wechat-ilink 适配器未启用' });
-            return;
-          }
           const raw = await readRawBody(req);
           /** @type {Record<string, any>} */
           const body = JSON.parse(raw.toString('utf8') || '{}');
+          const botId = String(body.botId || 'default').trim() || 'default';
+          const adapterKey = botId === 'default' ? 'wechat-ilink' : `wechat-ilink:${botId}`;
+          const wx = adapters.get(adapterKey);
+          if (!wx) {
+            sendJson(res, 404, { ok: false, error: `${adapterKey} 适配器未启用` });
+            return;
+          }
           const status = await wx.pollQrStatus(String(body.qrcode || ''));
           if (status?.bot_token) {
             wx.start();
           }
-          sendJson(res, 200, { ok: true, status });
+          sendJson(res, 200, { ok: true, botId, status });
           return;
         }
 

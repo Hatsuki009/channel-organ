@@ -26,7 +26,7 @@ import path from 'node:path';
  * @property {string} summary
  */
 
-const MAX_AUDIT_ENTRIES = 50;
+const MAX_AUDIT_ENTRIES = 500;
 
 /**
  * @param {string} filePath
@@ -60,10 +60,21 @@ function readJsonSafe(filePath, fallback) {
 }
 
 /**
+ * @typedef {object} AccountPolicy
+ * @property {string[]} owners
+ * @property {string[]} allowUsers
+ * @property {string[]} allowGroups
+ * @property {string} defaultRoleId
+ * @property {string} defaultClientEngine
+ * @property {boolean} inheritGlobal
+ */
+
+/**
  * @param {{
  *   stateDir: string,
  *   owners?: { qq?: string[], wechat?: string[] },
  *   allow?: { qq?: { users?: string[], groups?: string[] }, wechat?: { users?: string[] } },
+ *   accountPolicies?: Record<string, Partial<AccountPolicy>>,
  *   now?: () => string
  * }} input
  */
@@ -88,6 +99,33 @@ export function createSessionController(input) {
     wechatUsers: new Set((input.allow?.wechat?.users || []).map((x) => String(x).trim()).filter(Boolean)),
   };
 
+  /** @type {Map<string, AccountPolicy>} */
+  const accountPolicies = new Map();
+
+  /**
+   * @param {Partial<AccountPolicy> | undefined} raw
+   * @returns {AccountPolicy}
+   */
+  function normalizePolicy(raw) {
+    const cleanArr = (/** @type {any} */ arr) => Array.isArray(arr)
+      ? [...new Set(arr.map((x) => String(x).trim()).filter(Boolean))]
+      : [];
+    return {
+      owners: cleanArr(raw?.owners),
+      allowUsers: cleanArr(raw?.allowUsers),
+      allowGroups: cleanArr(raw?.allowGroups),
+      defaultRoleId: typeof raw?.defaultRoleId === 'string' && raw.defaultRoleId.trim() ? raw.defaultRoleId.trim() : 'default',
+      defaultClientEngine: typeof raw?.defaultClientEngine === 'string' ? raw.defaultClientEngine.trim().toLowerCase() : '',
+      inheritGlobal: raw?.inheritGlobal !== false,
+    };
+  }
+
+  if (input.accountPolicies && typeof input.accountPolicies === 'object') {
+    for (const [k, v] of Object.entries(input.accountPolicies)) {
+      if (k && v && typeof v === 'object') accountPolicies.set(k, normalizePolicy(v));
+    }
+  }
+
   /**
    * @param {string} platform
    * @param {string} channelId
@@ -105,11 +143,18 @@ export function createSessionController(input) {
   }
 
   /**
-   * 严格按唯一 ID 鉴权（fail-closed：空白名单一律拒绝，owner 默认放行私聊）。
+   * 严格按唯一 ID 鉴权（优先按账号级 accountPolicies[adapterId] 鉴权；若 inheritGlobal !== false 则同时兼容全局白名单）。
    *
-   * @param {{ platform: string, channelType: 'dm' | 'group', channelId: string, senderId: string }} env
+   * @param {{ platform: string, channelType: 'dm' | 'group', channelId: string, senderId: string, adapterId?: string }} env
    */
   function isAllowed(env) {
+    const policy = env.adapterId ? accountPolicies.get(env.adapterId) : undefined;
+    if (policy) {
+      if (policy.owners.includes(env.senderId)) return true;
+      if (env.channelType === 'group' && policy.allowGroups.includes(env.channelId)) return true;
+      if (env.channelType !== 'group' && policy.allowUsers.includes(env.senderId)) return true;
+      if (policy.inheritGlobal === false) return false;
+    }
     if (env.platform === 'qq') {
       if (owners.qq.has(env.senderId)) return true;
       if (env.channelType === 'group') return allow.qqGroups.has(env.channelId);
@@ -125,21 +170,28 @@ export function createSessionController(input) {
   /**
    * @param {string} platform
    * @param {string} senderId
+   * @param {string} [adapterId]
    */
-  function isOwner(platform, senderId) {
+  function isOwner(platform, senderId, adapterId) {
+    const policy = adapterId ? accountPolicies.get(adapterId) : undefined;
+    if (policy) {
+      if (policy.owners.includes(senderId)) return true;
+      if (policy.inheritGlobal === false) return false;
+    }
     if (platform === 'qq') return owners.qq.has(senderId);
     if (platform === 'wechat') return owners.wechat.has(senderId);
     return false;
   }
 
   /**
-   * 获取或初始化通道绑定（群聊默认 shareFacts=false，私聊仅 owner 默认 shareFacts=true）。
+   * 获取或初始化通道绑定（群聊默认 shareFacts=false，私聊仅 owner 默认 shareFacts=true；支持账号级默认角色与客户端引擎）。
    *
-   * @param {{ platform: string, channelType: 'dm' | 'group', channelId: string, isOwner?: boolean, botName?: string, peerLabel?: string }} env
+   * @param {{ platform: string, channelType: 'dm' | 'group', channelId: string, isOwner?: boolean, botName?: string, peerLabel?: string, adapterId?: string }} env
    * @returns {ChannelBinding}
    */
   function getBinding(env) {
     const k = keyOf(env.platform, env.channelId);
+    const policy = env.adapterId ? accountPolicies.get(env.adapterId) : undefined;
     const defaultBotName = env.platform === 'qq'
       ? 'QQ 官方机器人'
       : (env.platform === 'wechat' ? '微信 iLink 机器人' : `${env.platform} Bot`);
@@ -150,12 +202,13 @@ export function createSessionController(input) {
     if (!bindings[k]) {
       const defaultShareFacts = env.channelType === 'dm' && env.isOwner === true;
       bindings[k] = {
-        activeRoleId: 'default',
+        activeRoleId: policy?.defaultRoleId || 'default',
         shareFacts: defaultShareFacts,
         epoch: 1,
         botName: env.botName || defaultBotName,
         peerLabel: env.peerLabel || defaultPeerLabel,
         channelType: env.channelType,
+        ...(policy?.defaultClientEngine ? { clientEngine: policy.defaultClientEngine } : {}),
         updatedAt: now(),
       };
       persistBindings();
@@ -281,8 +334,12 @@ export function createSessionController(input) {
   }
 
   /**
-   * 热更新白名单与管理员列表（由可视化控制台调用，立即生效）。
-   * @param {{ owners?: { qq?: string[], wechat?: string[] }, allow?: { qq?: { users?: string[], groups?: string[] }, wechat?: { users?: string[] } } }} next
+   * 热更新白名单、管理员列表与按账号独立策略（由可视化控制台调用，立即生效）。
+   * @param {{
+   *   owners?: { qq?: string[], wechat?: string[] },
+   *   allow?: { qq?: { users?: string[], groups?: string[] }, wechat?: { users?: string[] } },
+   *   accountPolicies?: Record<string, Partial<AccountPolicy>>
+   * }} next
    */
   function updateWhitelist(next) {
     if (next?.owners) {
@@ -309,6 +366,24 @@ export function createSessionController(input) {
         for (const x of next.allow.wechat.users) { const v = String(x).trim(); if (v) allow.wechatUsers.add(v); }
       }
     }
+    if (next?.accountPolicies && typeof next.accountPolicies === 'object') {
+      accountPolicies.clear();
+      for (const [k, v] of Object.entries(next.accountPolicies)) {
+        if (k && v && typeof v === 'object') {
+          accountPolicies.set(k, normalizePolicy(v));
+        }
+      }
+    }
+  }
+
+  /** @returns {Record<string, AccountPolicy>} */
+  function getAccountPolicies() {
+    /** @type {Record<string, AccountPolicy>} */
+    const out = {};
+    for (const [k, v] of accountPolicies.entries()) {
+      out[k] = { ...v, owners: [...v.owners], allowUsers: [...v.allowUsers], allowGroups: [...v.allowGroups] };
+    }
+    return out;
   }
 
   return {
@@ -323,6 +398,7 @@ export function createSessionController(input) {
     resolveSessionCoords,
     recordAudit,
     updateWhitelist,
+    getAccountPolicies,
     listBindings: () => ({ ...bindings }),
     listAudit: () => auditLog.slice().reverse(),
     getWhitelist: () => ({
@@ -331,6 +407,7 @@ export function createSessionController(input) {
         qq: { users: [...allow.qqUsers], groups: [...allow.qqGroups] },
         wechat: { users: [...allow.wechatUsers] },
       },
+      accountPolicies: getAccountPolicies(),
     }),
   };
 }

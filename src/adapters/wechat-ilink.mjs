@@ -49,7 +49,7 @@ function writeJsonAtomic(filePath, data) {
 /**
  * 从 getupdates 返回的原始条目提取统一 IngressEnvelope。
  * @param {Record<string, any>} msg
- * @param {{ isOwner?: (senderId: string) => boolean }} [opts]
+ * @param {{ isOwner?: (senderId: string) => boolean, botName?: string, adapterId?: string }} [opts]
  */
 export function normalizeIlinkMessage(msg, opts = {}) {
   if (!msg || typeof msg !== 'object') return null;
@@ -71,12 +71,12 @@ export function normalizeIlinkMessage(msg, opts = {}) {
 
   return createIngressEnvelope({
     platform: 'wechat',
-    adapter: 'wechat-ilink',
+    adapter: opts.adapterId || 'wechat-ilink',
     officialLevel: 'semi-official',
     channelType: msg.is_group === true ? 'group' : 'dm',
     channelId: String(msg.chat_id || senderId).trim(),
     senderId,
-    botName: '微信 iLink 机器人',
+    botName: opts.botName || '微信 iLink 机器人',
     peerLabel: String(
       msg.from_nickname || msg.nickname || (msg.is_group === true ? '微信群聊' : (opts.isOwner?.(senderId) ? '管理员私聊' : '微信好友')),
     ),
@@ -96,6 +96,8 @@ export function normalizeIlinkMessage(msg, opts = {}) {
  *
  * @param {{
  *   acknowledgeRisk: boolean,
+ *   botId?: string,
+ *   botName?: string,
  *   baseUrl?: string,
  *   pollTimeoutMs?: number,
  *   stateDir: string,
@@ -108,8 +110,12 @@ export function normalizeIlinkMessage(msg, opts = {}) {
  * }} opts
  */
 export function createWechatIlinkAdapter(opts) {
+  const botId = String(opts.botId || 'default').trim().replace(/[^a-zA-Z0-9_-]+/g, '_') || 'default';
+  const adapterId = botId === 'default' ? 'wechat-ilink' : `wechat-ilink:${botId}`;
+  const botName = String(opts.botName || (botId === 'default' ? '微信 Bot #1' : `微信 Bot (${botId})`)).trim();
+
   const policy = assertChannelPolicy({
-    adapter: 'wechat-ilink',
+    adapter: adapterId,
     officialLevel: 'semi-official',
     acknowledgeRisk: opts.acknowledgeRisk,
     riskNotice: WECHAT_ILINK_RISK_NOTICE,
@@ -120,7 +126,10 @@ export function createWechatIlinkAdapter(opts) {
 
   let activeBaseUrl = String(opts.baseUrl || WECHAT_ILINK_DEFAULT_BASE).replace(/\/+$/, '');
   const pollTimeoutMs = Math.max(5_000, Number(opts.pollTimeoutMs ?? 35_000));
-  const sessionFile = path.join(path.resolve(opts.stateDir), 'wechat-session.json');
+  const sessionFile = path.join(
+    path.resolve(opts.stateDir),
+    botId === 'default' ? 'wechat-session.json' : `wechat-session-${botId}.json`,
+  );
   const fetchFn = opts.fetchFn ?? fetch;
   const logger = opts.logger ?? console;
 
@@ -286,7 +295,7 @@ export function createWechatIlinkAdapter(opts) {
       for (const msg of msgs) {
         // 忽略机器人自己发出的消息（message_type === 2）
         if (Number(msg?.message_type) === 2) continue;
-        const env = normalizeIlinkMessage(msg, { isOwner: opts.isOwner });
+        const env = normalizeIlinkMessage(msg, { isOwner: opts.isOwner, botName, adapterId });
         if (env) {
           await Promise.resolve(opts.onEnvelope(env));
         }
@@ -365,7 +374,9 @@ export function createWechatIlinkAdapter(opts) {
   }
 
   return {
-    id: 'wechat-ilink',
+    id: adapterId,
+    botId,
+    botName,
     platform: /** @type {'wechat'} */ ('wechat'),
     officialLevel: /** @type {'semi-official'} */ ('semi-official'),
     riskNotice: WECHAT_ILINK_RISK_NOTICE,
@@ -374,7 +385,7 @@ export function createWechatIlinkAdapter(opts) {
     pollOnce,
     sendReply,
     start() {
-      logger.warn(`[wechat-ilink][风险提示] ${WECHAT_ILINK_RISK_NOTICE}`);
+      logger.warn(`[${adapterId}][风险提示] ${WECHAT_ILINK_RISK_NOTICE}`);
       if (!botToken) {
         status = 'reauth_required';
         return;
@@ -389,7 +400,9 @@ export function createWechatIlinkAdapter(opts) {
       status = 'stopped';
     },
     getStatus: () => ({
-      adapter: 'wechat-ilink',
+      adapter: adapterId,
+      botId,
+      botName,
       platform: 'wechat',
       officialLevel: 'semi-official',
       riskNotice: WECHAT_ILINK_RISK_NOTICE,
